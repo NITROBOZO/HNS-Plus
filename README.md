@@ -37,3 +37,7 @@ This repository contains the client mod. The [launcher](https://github.com/NITRO
 - [WiiLink WFC](https://wfc.wiilink.ca) — online communications, [integration notice](BUILD-NOTICE.txt) and [license](PRIVATE-WFC-LICENSE).
 - MelgMKW and Pulsar contributors — [MIT license](PULSAR-LICENSE.txt).
 - Ismy, CLF78 and Ro via [Retro Rewind](https://github.com/Retro-Rewind-Team/rr-pulsar) — [Hybrid drift license](HYBRID-LICENSE.txt).
+
+## Release source and licensing audit
+
+See the [source verification and licensing audit](docs/licensing/LICENSE-AUDIT.md). The [HNS Plus 208.1 release](https://github.com/NITROBOZO/HNS-Plus/releases/tag/hns-208.1) includes the matching supplemental source archive and binary hashes. Asset redistribution permissions and complete corresponding source coverage for every bundled third-party tool remain unresolved.
