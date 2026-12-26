@@ -1,6 +1,8 @@
 # HNS Plus
 
-Hide and Seek with quality-of-life improvements and a private server that lets you play without importing a Wii NAND.
+**HNS Plus is an unofficial fork of [CLF78’s HideNSeek](https://github.com/CLF78/HideNSeek).** CLF78 created the original Mario Kart Wii mod. HNS Plus is maintained independently.
+
+This fork adds quality-of-life improvements and a private server that lets you play without importing a Wii NAND.
 
 [Download HNS Plus Launcher](https://github.com/NITROBOZO/HNS-Plus-Launcher/releases/latest) · [Mod downloads](https://github.com/NITROBOZO/HNS-Plus/releases/latest) · [Original HideNSeek](https://github.com/CLF78/HideNSeek)
 
