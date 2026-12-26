@@ -1,6 +1,7 @@
 .include "asm_setup.S"
 
 .global _directWrite8, _directWrite16, _directWrite32, _directWriteBranch
+.global flushAddr
 
 _directWrite8:
 stb r4, 0(r3)

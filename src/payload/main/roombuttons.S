@@ -15,6 +15,15 @@ rlwinm r0, r0, 0x18, 0x10, 0x1F
 cmplwi r0, 0x10
 blt useCustomIndexes
 
+#if defined(HNS_CUPS) && defined(REGION_P)
+# First pair after the original 16 HNS settings.
+cmplwi r0, 18
+bge ordinaryMessage
+li r3, 22203-16
+add r3, r3, r0
+b end
+ordinaryMessage:
+#endif
 # Normal messages
 cmplwi r0, 0x70
 blt returnOriginal

@@ -1,0 +1,4 @@
+Private HNS Plus VPS build. Server domain: 5c04a5cb.nip.io
+The private connection is embedded directly in HNS; no Gecko code is required.
+Online communications credit to WiiLink (BOZO WFC upstream) - https://wfc.wiilink.ca
+Altered integration; see LICENSE and PRIVATE-WFC-LICENSE.

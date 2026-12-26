@@ -2,6 +2,9 @@
 // Forward declarations
 void CupScreenPatch();
 void BattleCupScreenPatch();
+#ifdef HNS_PRIVATE_WFC
+void ApplyPrivateWFC(void);
+#endif
 
 // This function loads all the codes that HideNSeek uses after StaticR has loaded
 void loadCodes() {
@@ -14,6 +17,10 @@ void loadCodes() {
 	// Exception Handler (by Star)
 	directWrite32(ShowExceptions, 0);
 
+	// The private build embeds the matching connection patch directly.
+#ifdef HNS_PRIVATE_WFC
+	ApplyPrivateWFC();
+#else
 	// WiiLink Code Patches (by The WiiLink Team, ported by Palapeli and Ismy)
 	directWriteArray(WL_Code_Text_Hook, WL_Code_Text, 0x58);
 	directWriteArray(WL_Code_Data_Hook, WL_Code_Data, 0x4C);
@@ -27,6 +34,7 @@ void loadCodes() {
 	
 	// WiiLink Skip DNS request caching
 	directWrite32(WL_Skip_DNS, 0x480001F4);
+#endif
 
 	// Always Win Track Vote (by Star, modified by Seeky & CLF78)
 	directWriteBranch(AlwaysWinVoteHook, VotePatch, true);
@@ -332,6 +340,10 @@ void loadCodes() {
 		directWriteNopOffset(ThirtyFPSHook, 0x3A0);
 	}
 
+#if defined(HNS_CUPS) && defined(REGION_P)
+    extern void ApplyCups(void);
+    ApplyCups();
+#endif
 	sync();
 	isync();
 }

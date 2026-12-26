@@ -59,6 +59,11 @@ stb r11, BtGlitch@l(r12)
 rlwinm r11, r3, 17, 31, 31
 stb r11, NoInvincibility@l(r12)
 
+#if defined(HNS_CUPS) && defined(REGION_P)
+rlwinm r11, r3, 18, 31, 31
+lis r12, Showdown@ha
+stb r11, Showdown@l(r12)
+#endif
 # Finally, clean up the subType to remove any flag
 rlwinm r3, r3, 0, 22, 7
 blr

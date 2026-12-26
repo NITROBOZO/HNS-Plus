@@ -3,6 +3,20 @@
 #include "racedata.h"
 #include "raceinfo.h"
 
+#if defined(HNS_CUPS) && defined(REGION_P)
+u8 Showdown;
+
+// Gate the whole native map, including the player controls it owns.
+void DrawShowdown(void *map, u32 layer) {
+    if (!Showdown || !Have30SecondsPassed || !Raceinfo || !Raceinfo->timerManager)
+        return;
+    u32 frames = Raceinfo->timerManager->frames;
+    if (frames && frames <= 3600 && Raceinfo->raceState != 4)
+        ((void (*)(void *, u32))0x8063db84)(map, layer);
+}
+
+#endif
+
 int ScoreSound(int score) {
 
 	// Online spectator, don't play any jingle since they will get bunched up when entering, playing it very loudly

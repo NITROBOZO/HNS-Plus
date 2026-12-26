@@ -24,7 +24,7 @@ def build(isBootStrap: bool):
     else:
         mainpath = 'payload'
         outname = 'HideNSeek'
-        regionlist = ['P', 'E', 'J', 'K']
+        regionlist = ['P'] if os.environ.get('HNS_CUPS') == '1' else ['P', 'E', 'J', 'K']
 
     # Pretty print
     print('Building', mainpath + '...')
@@ -45,6 +45,11 @@ def build(isBootStrap: bool):
 
         # Initialize GCC command
         cc_command = [gcc, '-Iinclude', '-pipe', '-nostartfiles', '-nostdinc', f'-Wl,-T,{mainpath}/mem.ld,-T,rmc.ld']
+        if os.environ.get('HNS_PRIVATE_WFC') == '1':
+            cc_command += ['-DHNS_PRIVATE_WFC']
+
+        if os.environ.get('HNS_CUPS') == '1':
+            cc_command += ['-DHNS_CUPS']
 
         # Add other build-specific stuff
         if not isBootStrap:
@@ -62,8 +67,7 @@ def build(isBootStrap: bool):
         # Call GCC to compile everything
         c = call(cc_command)
         if c != 0:
-            print('Build failed!')
-            continue
+            raise RuntimeError(f'Compilation failed for {region}')
 
         # Get offset to start function
         if isBootStrap:
@@ -76,7 +80,7 @@ def build(isBootStrap: bool):
         print(f'Converting {region} to binary...')
         c = call([objcopy, '-O', 'binary', '-R', '.eh_frame', '-R', '.eh_frame_hdr', outputfile + 'o', outputfile + 'bin'])
         if c != 0:
-            print('Build failed!')
+            raise RuntimeError(f'Binary conversion failed for {region}')
         else:
             print(f'Built {region}!')
 

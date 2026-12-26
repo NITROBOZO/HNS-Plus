@@ -13,6 +13,13 @@ rlwinm r3, r3, 0, 29, 25
 
 # Enable score and kill info text
 ori r31, r3, 0x1400
+#if defined(HNS_CUPS) && defined(REGION_P)
+lis r12, Showdown@ha
+lbz r12, Showdown@l(r12)
+cmpwi r12, 1
+bnelr
+ori r31, r31, 8
+#endif
 blr
 
 ################

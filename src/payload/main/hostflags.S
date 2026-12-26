@@ -28,6 +28,12 @@ srwi r11, r4, 8
 stb r11, 0(r5)
 
 # Setup loop
+#if defined(HNS_CUPS) && defined(REGION_P)
+lis r12, Showdown@ha
+lbz r11, Showdown@l(r12)
+slwi r11, r11, 14
+or r4, r4, r11
+#endif
 li r12, 7
 mtctr r12
 lis r12, shifts@h
@@ -60,6 +66,17 @@ bne+ end
 # Move subtype to r12
 rlwinm r12, r4, 24, 16, 31
 
+#if defined(HNS_CUPS) && defined(REGION_P)
+cmpwi r12, 16
+blt normalSetting
+cmpwi r12, 17
+bgt end
+subfic r12, r12, 17
+lis r11, Showdown@ha
+stb r12, Showdown@l(r11)
+b end
+normalSetting:
+#endif
 # Store SeekerCount
 cmpwi r12, 1
 bgt continueSubCheck

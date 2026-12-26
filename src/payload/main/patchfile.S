@@ -3,6 +3,22 @@
 .extern snprintf, SystemManager, FilenameEndings, DefaultFileEnding, PatchSZSHook
 .global PatchSZS
 
+# Reserve two cache lines after the expanded HNS UI only. Keep r31
+# (logical size), r12 (allocator) and the original alignment intact.
+# The archive builder tags reserved Yaz0 bytes 12..15 as HNSU.
+#if defined(HNS_CUPS) && defined(REGION_P)
+.global HnsMenuAllocation
+HnsMenuAllocation:
+mr r4,r31
+lwz r11,0x14(r28)
+lwz r11,12(r11)
+xoris r11,r11,0x484e
+cmplwi r11,0x5355
+bnelr
+addi r4,r4,64
+blr
+#endif
+
 # Get sourceCount and skip if less than 3
 PatchSZS:
 lhz r0, 0x8(r31)
