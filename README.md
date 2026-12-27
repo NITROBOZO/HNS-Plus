@@ -20,6 +20,10 @@ HNS Plus is a fork of CLF78â€™s Mario Kart Wii HideNSeek mod. The PAL build
 - Enable Showdown in Settings > Froom to reveal everyone on the minimap during the last minute.
 - Use Hybrid drift, My Stuff and optional launcher-managed patches.
 
+## Release 209.1
+
+Update Dolphin or select build 7 in the launcher's WiiCompiled settings. Build 6 remains compatible with room protocol 209. This update checks the correct peer before reporting a track mismatch and restores missing speedometer textures. Run `python3 tools/test-track.py /path/to/native/src/bin` from the PAL checkout to test both payloads.
+
 ## Protocol 209
 
 Use the same online version on all clients. WiiCompiled build 6 and the PAL 209 mod add a settings menu with persistent preferences. Set host rules under Froom before starting. Automatic race counts are four for 5 minutes, two for 10 minutes and one for 1 hour. Fixed counts override the timer. Hosts can also restrict brake drifting and Mii heads. Personal settings remain separate from host rules.
@@ -37,7 +41,7 @@ This produces `bin/Loader.bin` and `bin/HideNSeekP.bin`. To test changes, replac
 
 This repository contains the client mod. The [launcher](https://github.com/NITROBOZO/HNS-Plus-Launcher) has its own source and release cycle. Server administration and credentials are separate.
 
-## WiiCompiled build 6
+## WiiCompiled build 7
 
 Use a separate clean checkout with the same devkitPPC toolchain. Install pyelftools and unicorn. From src run the following to prepare the fixed-address variant once in that checkout.
 

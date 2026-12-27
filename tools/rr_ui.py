@@ -108,6 +108,15 @@ def merge(data):
             if file=='ht_squareWhite_00.tpl':continue # supplied by Race.szs on disc
             folder='anim' if file.endswith('.brlan') else 'timg'
             hud.setdefault(folder,{})[file]=race[folder][file]
+    # RLTP frames refer to textures that do not appear in the base layout.
+    add_animation_textures(hud,race)
     built=pack_tree(root)
     assert tree(built)==root
     return built
+
+def add_animation_textures(hud,race):
+    for anim in hud['anim'].values():
+        for raw in re.findall(rb'[a-zA-Z0-9._-]+\.tpl',anim):
+            name=raw.decode()
+            if name not in hud['timg']:
+                hud['timg'][name]=race['timg'][name]

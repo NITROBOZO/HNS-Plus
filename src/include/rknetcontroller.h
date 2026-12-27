@@ -10,7 +10,8 @@ typedef struct {
 	u8 unk2[0xE];
 	u8 hostAid;
 	u8 unk3[0x28C5];
-	u8 aidsToPids[12];
+	u8 aidsToPids[12]; // indexed by PID, contains AID
+    u32 disconnectedAids, disconnectedPlayers;
 	// More but who cares
 } _RKNetController;
 

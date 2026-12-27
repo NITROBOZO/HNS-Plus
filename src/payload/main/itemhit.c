@@ -82,18 +82,18 @@ void ItemHitRemote(void* something, ItemPacket* packet, int length) {
 	register char pid asm("r26");
 
 	// Check that this function has not already run
-	if (packet->isPlayerDead && Raceinfo->players[pid]->position == 0) {
+	if (packet && length >= (int)sizeof(ItemPacket) && RKNetController && Raceinfo && Raceinfo->players && (u8)pid < 12 && (u8)pid < HideNSeekData.playerCount && Raceinfo->players[(u8)pid] && Raceinfo->players[(u8)pid]->raceFinishTime && packet->isPlayerDead && Raceinfo->players[pid]->position == 0) {
 		PlayerKiller(pid);
 
 		// Get the pid of who killed me
 		char killeraid = packet->isPlayerDead >> 1;
 		char pid2;
-		for (pid2 = 0; pid2 < 12; pid2++) {
+		for (pid2 = 0; pid2 < 12 && pid2 < HideNSeekData.playerCount; pid2++) {
 			if (RKNetController->aidsToPids[pid2] == killeraid)
 				break;
 		}
 
-		// Update KillData
+		if (killeraid >= 12 || pid2 >= 12 || pid2 >= HideNSeekData.playerCount || !Raceinfo->players[pid2]) goto copyPacket;
 		AddNewKillData(1, (u16)pid, (u16)pid2);
 
 		// Assign the point bonus (again won't do anything on normal mode)
@@ -101,7 +101,7 @@ void ItemHitRemote(void* something, ItemPacket* packet, int length) {
 			Raceinfo->players[pid2]->battleScore++;
 	}
 
-	// Original function call
+	copyPacket:
 	_directWriteArray(something, (void*)packet, length);
 }
 
@@ -110,7 +110,7 @@ void PlayerDC() {
 	register int aid asm("r28");
 
 	// Failsafe
-	if (Raceinfo != 0) {
+	if (Raceinfo && Raceinfo->players && Racedata && rknet && (u32)aid < 12) {
 
 		// Get the player's pid from the aid
 		int pid = -1;
@@ -122,7 +122,7 @@ void PlayerDC() {
 		}
 
 		// Spectators in WW will not have a pid set, so they mustn't count
-		if (pid != -1) {
+		if (pid >= 0 && pid < HideNSeekData.playerCount && Raceinfo->players[pid] && Raceinfo->players[pid]->raceFinishTime) {
 
 			// Update KillData
 			// Check if the player got kicked for having the wrong track
