@@ -65,7 +65,11 @@ slwi r7, r7, 2
 lis r6, FilenameEndings@h
 ori r6, r6, FilenameEndings@l
 lwzx r6, r6, r7
+#if defined(HNS_CUPS) && defined(REGION_P) && !defined(HNS_SOLO)
+bl HnsPatchPath
+#else
 bl snprintf
+#endif
 
 # Original instruction
 end:

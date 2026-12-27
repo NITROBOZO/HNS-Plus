@@ -34,14 +34,18 @@ static void group(u8 *vr,u32 count){
             PTR(page(0x6b),0x6c4+0x184)=timer;
             PTR(page(0x6c),0x6f0)=timer;
             PTR(page(0x6d),0x6c4)=timer;
-            count+=2;
+            count+=3;
         }
     }
     F(0x8060245c,void,u8*,u32)(vr,count);
 }
 static void load(u8 *btn,const char *folder,const char *name,const char *variant,u32 players,u32 flags,u32 hidden){
     F(0x805bd518,void,u8*,const char*,const char*,const char*,u32,u32,u32)
-        (btn,buttons?"control":folder,buttons?"HnsCombo":name,variant,players,flags,hidden);
+        (btn,buttons?"button":folder,buttons?(btn==buttons || btn==buttons+0x254?"HnsSideCombo":"PULiMemberConfirmButton"):name,variant,players,flags,hidden);
+}
+int HnsComboControl(u8 *m){
+    if(!buttons || !m || !inRoom())return 0;
+    return m==buttons+0x174 || m==buttons+0x254+0x174 || m==page(0x91)+0x564+0x174;
 }
 static void click(u8 *vr,u8 *btn,u32 hud){
     if(WORD(vr,8)!=4 || mode)return;
@@ -63,13 +67,17 @@ static void ready(u8 *ok,u32 hud){
         u8 *handler=buttons+2*0x254+i*20;
         F(0x805bd3a8,void,u8*)(b);
         F(0x8060246c,void,u8*,u32,u8*,u32)(vr,15+i,b,0);
-        load(b,"control","HnsCombo",i?"Change":"Random",1,0,0);
+        load(b,"button","PULiMemberConfirmButton",i?"Change":"Random",1,0,0);
         PTR(handler,0)=PTR(vr,0x44);
         PTR(handler,4)=vr;
         WORD(handler,8)=0;
         WORD(handler,12)=~0u;
         PTR(handler,16)=(u8*)click;
         F(0x805bdac8,void,u8*,u8*,u32)(b,handler,0);
+    }
+    if(buttons){
+        extern void HnsVotingButton(u8*,u8*);
+        HnsVotingButton(vr,buttons);
     }
     F(0x805bdaf0,void,u8*,u32)(ok,hud);
 }

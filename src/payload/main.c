@@ -222,6 +222,7 @@ void loadCodes() {
 	directWrite32(NoDisconnect4, tempVal32);
 
 	// Online Menu Edits (by CLF78 & Chadderz)
+#ifndef HNS_SETTINGS
 	directWrite8(NoWWButton1, 5);
 	directWriteNop(NoWWButton2);
 	directWriteNop(NoWWButton3);
@@ -231,6 +232,7 @@ void loadCodes() {
 	directWrite16(NoWWButton6, tempVal16);
 	directWrite16(NoWWButton7, tempVal16);
 	directWrite8(NoWWButton8, 0x18);
+#endif
 	directWrite8(BattleButton1, 0x18);
 	directWrite8(BattleButton2, 0x6A);
 	directWrite8(BattleButton3, 0x10);
@@ -264,13 +266,16 @@ void loadCodes() {
 	directWriteBranch(FlagResetHook2, FlagReset, false);
 	directWriteBranch(FlagResetHook3, FlagReset, false);
 	directWriteBranch(FlagResetHook4, FlagReset, false);
+#ifndef HNS_SETTINGS
 	directWrite8(MessageButtons, 0x70);
 	directWriteArray(MessageButtons2Hook, MessageButtons2, 8);
 	directWriteBranch(MessageButtons3Hook, MessageButtons3, false);
+	directWriteBranch(MessageButtons6Hook, MessageButtons6, true);
+#endif
+	// Room start mode count and label bounds are independent of chat settings.
 	tempVal8 = 2;
 	directWrite8(MessageButtons4, tempVal8);
 	directWrite8(MessageButtons5, tempVal8);
-	directWriteBranch(MessageButtons6Hook, MessageButtons6, true);
 	directWriteBranch(SceneSwapHook, SceneSwap, true);
 
 	// Screen Edits (by CLF78 & Kevin)
@@ -343,6 +348,10 @@ void loadCodes() {
 #if defined(HNS_CUPS) && defined(REGION_P)
     extern void ApplyCups(void);
     ApplyCups();
+#ifdef HNS_SETTINGS
+    extern void ApplySettings(void);
+    ApplySettings();
+#endif
 #endif
 	sync();
 	isync();

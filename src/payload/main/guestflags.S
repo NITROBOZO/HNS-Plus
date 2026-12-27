@@ -64,6 +64,16 @@ rlwinm r11, r3, 18, 31, 31
 lis r12, Showdown@ha
 stb r11, Showdown@l(r12)
 #endif
+#if defined(HNS_CUPS) && defined(REGION_P) && !defined(HNS_SOLO)
+lis r12,HnsActiveExtra@ha
+addi r12,r12,HnsActiveExtra@l
+rlwinm r11,r3,20,30,31
+stb r11,0(r12)
+rlwinm r11,r3,21,31,31
+stb r11,1(r12)
+rlwinm r11,r3,22,31,31
+stb r11,2(r12)
+#endif
 # Finally, clean up the subType to remove any flag
 rlwinm r3, r3, 0, 22, 7
 blr

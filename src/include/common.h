@@ -96,3 +96,7 @@ u32 CalcCRC32(void* data, u32 length);
 
 /* Common Vars */
 char NoMusic, /* (DEPRECATED) CTSupport, */ ThirtyFPS;
+
+#if defined(HNS_CUPS) && defined(REGION_P) && !defined(HNS_SOLO)
+#define HNS_SETTINGS 1
+#endif

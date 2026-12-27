@@ -41,6 +41,15 @@ ori r4, r4, 4
 
 # Load the float
 continue:
+#if defined(HNS_CUPS) && defined(REGION_P) && !defined(HNS_SOLO)
+# Personal range can only reduce the room's visibility.
+lis r11,HnsShortTags@ha
+lbz r11,HnsShortTags@l(r11)
+cmpwi r11,0
+beq 1f
+li r4,0
+1:
+#endif
 lfsx f0, r3, r4
 
 # Return one instruction later

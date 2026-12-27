@@ -4,6 +4,10 @@
 #include "utils.h"
 
 void HandleTags(void* something, int pid) {
+#ifdef HNS_SETTINGS
+    extern u8 HnsHideTags;
+    if(HnsHideTags)return;
+#endif
 
 	// If the player is a Seeker and the chosen pid is a hider, don't display their tag
 	if (HideNSeekData.players[Racedata->main.scenarios[0].settings.hudPlayerIds[0]].isSeeker && !(HideNSeekData.players[pid].isSeeker)) {

@@ -106,6 +106,15 @@ static u32 mapped(u32 button) {
     u32 i=courseIndex[button];
     u32 cup=cupAt(i/4);
     if(cup==255)return 255;
+#ifdef HNS_SETTINGS
+    extern u8 HnsAlphabetical;
+    if(HnsAlphabetical){
+        // Keep console trophies together. Each group uses its visible row order.
+        static const u8 order[]={0,2,1,3};
+        u32 pos=cup<4?cup:((cup&~3u)+order[cup&3]);
+        return alphabeticalIds[pos*4+i%4];
+    }
+#endif
     if(cup<4)return nativeOrder[cup*4+i%4];
     u32 entry=(cup-4)*4+i%4;
     return gridIds[entry];
@@ -221,7 +230,12 @@ static void afterCupUpdate(u8 *screen) {
 }
 static const void *actionMethods[]={0,0,scroll};
 static void initCupPage(u8 *screen) {
-    lastRow=column=0;
+    lastRow=0;
+#ifdef HNS_SETTINGS
+    extern u8 HnsRememberCups;
+    if(!HnsRememberCups)
+#endif
+        column=0;
     cupGrid=screen;
     pair=0;
     openTheme();
@@ -580,7 +594,12 @@ void ApplyCups(void) {
     extern void DrawShowdown(void *, u32);
     _directWrite32((void*)0x808d3974,(u32)DrawShowdown);
     CALL(0x8083d0b0,arenaVote);
+    // Extended room start flags require matching clients for series length.
+#ifdef HNS_SETTINGS
+    _directWrite8((void*)0x800003b0,HNS_VERSION ^ 1);
+#else
     _directWrite8((void*)0x800003b0,HNS_VERSION);
+#endif
     CALL(0x80840848,activeState);
     _directWrite32((void*)0x8084084c,0x2c030004); // cmpwi r3,4
     CALL(0x8084099c,choose);

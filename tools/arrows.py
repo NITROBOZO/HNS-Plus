@@ -61,6 +61,9 @@ def ui_archive(resources,active=None):
           'message':{k:v for k,v in resources.items() if k.endswith('.bmg')}}
     # common_w020_file_kanri and its animations live under control/.
     tree['control']={'ctrl':{'HnsCombo.brctr':arrow(False,True)}}
+    return pack_tree(tree)
+
+def pack_tree(tree):
     strings=bytearray()
     nodes=[]
     content=bytearray()

@@ -46,8 +46,13 @@ void MainTimerUpdate(u32 timer) {
 	else {
 
 		// If one minute is remaining, play the final lap jingle and enable faster music
-		if (timer == 3600 && Raceinfo->raceState != 4)
-			JingleFunc(MusicHandler, 5);
+		if (timer == 3600 && Raceinfo->raceState != 4) {
+#ifdef HNS_SETTINGS
+			extern u8 HnsQuietFinish;
+			if (!HnsQuietFinish)
+#endif
+				JingleFunc(MusicHandler, 5);
+		}
 
 		// Play the countdown jingle in the last 10 seconds
 		else if (timer % 60 == 0) {

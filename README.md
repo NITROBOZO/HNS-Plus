@@ -1,24 +1,28 @@
 # HNS Plus
 
-**HNS Plus is an unofficial fork of [CLF78’s HideNSeek](https://github.com/CLF78/HideNSeek).** CLF78 created the original Mario Kart Wii mod. HNS Plus is maintained independently.
+**HNS Plus is an unofficial fork of [CLF78â€™s HideNSeek](https://github.com/CLF78/HideNSeek).** CLF78 created the original Mario Kart Wii mod. HNS Plus is maintained independently.
 
 This fork adds quality-of-life improvements and a private server that lets you play without importing a Wii NAND.
 
-[Download HNS Plus Launcher](https://github.com/NITROBOZO/HNS-Plus-Launcher/releases/latest) · [Mod downloads](https://github.com/NITROBOZO/HNS-Plus/releases/latest) · [Original HideNSeek](https://github.com/CLF78/HideNSeek)
+[Download HNS Plus Launcher](https://github.com/NITROBOZO/HNS-Plus-Launcher/releases/latest) Â· [Mod downloads](https://github.com/NITROBOZO/HNS-Plus/releases/latest) Â· [Original HideNSeek](https://github.com/CLF78/HideNSeek)
 
-HNS Plus is a fork of CLF78’s Mario Kart Wii HideNSeek mod. The PAL build connects to BOZO WFC. You still need your own game dump. Dolphin and WiiCompiled create local save data.
+HNS Plus is a fork of CLF78â€™s Mario Kart Wii HideNSeek mod. The PAL build connects to BOZO WFC. You still need your own game dump. Dolphin and WiiCompiled create local save data.
 
 ## Play
 
-- **Windows** — Install the [launcher](https://github.com/NITROBOZO/HNS-Plus-Launcher), select a clean PAL RMCP01 ISO or WBFS, and choose WiiCompiled or Dolphin.
-- **Dolphin with Riivolution** — Extract the Riivolution ZIP, right-click your PAL game, choose Start with Riivolution Patches and open `riivolution/HNS-Plus.xml`. Enable HNS Plus. Use the same build as your friends.
+- **Windows** â€” Install the [launcher](https://github.com/NITROBOZO/HNS-Plus-Launcher), select a clean PAL RMCP01 ISO or WBFS, and choose WiiCompiled or Dolphin.
+- **Dolphin with Riivolution** â€” Extract the Riivolution ZIP, right-click your PAL game, choose Start with Riivolution Patches and open `riivolution/HNS-Plus.xml`. Enable HNS Plus. Use the same build as your friends.
 
 ## Changes
 
 - Scroll through console cups. Press + or Start to switch between races and five-row arena pages.
 - Random voting includes races and arenas. Change or randomize your character and vehicle in a friend room.
-- Enable Showdown in room messages to reveal everyone on the minimap during the last minute.
+- Enable Showdown in Settings > Froom to reveal everyone on the minimap during the last minute.
 - Use Hybrid drift, My Stuff and optional launcher-managed patches.
+
+## Protocol 209
+
+Use the same online version on all clients. WiiCompiled build 6 and the PAL 209 mod add a settings menu with persistent preferences. Set host rules under Froom before starting. Automatic race counts are four for 5 minutes, two for 10 minutes and one for 1 hour. Fixed counts override the timer. Hosts can also restrict brake drifting and Mii heads. Personal settings remain separate from host rules.
 
 ## Build the PAL client code
 
@@ -33,12 +37,29 @@ This produces `bin/Loader.bin` and `bin/HideNSeekP.bin`. To test changes, replac
 
 This repository contains the client mod. The [launcher](https://github.com/NITROBOZO/HNS-Plus-Launcher) has its own source and release cycle. Server administration and credentials are separate.
 
+## WiiCompiled build 6
+
+Use a separate clean checkout with the same devkitPPC toolchain. Install pyelftools and unicorn. From src run the following to prepare the fixed-address variant once in that checkout.
+
+```sh
+python3 ../tools/native-asm.py
+sed -i 's/0x808DD400/0x817D0000/g' payload/mem.ld rmc.ld
+HNS_PRIVATE_WFC=1 HNS_CUPS=1 python3 make.py
+python3 ../tools/capture-native.py .
+```
+
+Use Code.pul and callbacks.txt in the Windows setup archive under HNS-Plus/build/hns. The installer contains the native runtime and builds from your own PAL game. From a regular PAL checkout run python3 tools/test-settings.py /path/to/native/src/bin to test both payloads. To rebuild the UI set HNS_RR_UI to your local Retro Rewind 6.13.4 UIAssets.szs with RaceAssets.szs alongside it. Run python3 tools/settings-ui.py path/to/208.1/hns/UI/Patch.szs Patch.szs.
+
+The existing [tool source supplement](https://github.com/NITROBOZO/HNS-Plus/releases/download/hns-208.1/HNS-Plus-Tool-Sources-Build3.zip) covers the unchanged bundled tools. See the [208.1 source release](https://github.com/NITROBOZO/HNS-Plus/releases/tag/hns-208.1) for the unchanged regional and WFC components.
+
 ## Credits and licenses
 
-- [CLF78 and HideNSeek contributors](https://github.com/CLF78/HideNSeek) — [MPL 2.0](LICENSE), [upstream instructions](UPSTREAM-README.md).
-- [WiiLink WFC](https://wfc.wiilink.ca) — online communications, [integration notice](BUILD-NOTICE.txt) and [license](PRIVATE-WFC-LICENSE).
-- MelgMKW and Pulsar contributors — [MIT license](PULSAR-LICENSE.txt).
-- Ismy, CLF78 and Ro via [Retro Rewind](https://github.com/Retro-Rewind-Team/rr-pulsar) — [Hybrid drift license](HYBRID-LICENSE.txt).
+- Retro Rewind Team and Pulsar contributors for settings and HUD behavior, and Pablo Stebler and mkw-sp for the [input viewer](LICENSE-input-viewer.txt).
+
+- [CLF78 and HideNSeek contributors](https://github.com/CLF78/HideNSeek) â€” [MPL 2.0](LICENSE), [upstream instructions](UPSTREAM-README.md).
+- [WiiLink WFC](https://wfc.wiilink.ca) â€” online communications, [integration notice](BUILD-NOTICE.txt) and [license](PRIVATE-WFC-LICENSE).
+- MelgMKW and Pulsar contributors â€” [MIT license](PULSAR-LICENSE.txt).
+- Ismy, CLF78 and Ro via [Retro Rewind](https://github.com/Retro-Rewind-Team/rr-pulsar) â€” [Hybrid drift license](HYBRID-LICENSE.txt).
 
 ## Release source and licensing audit
 
