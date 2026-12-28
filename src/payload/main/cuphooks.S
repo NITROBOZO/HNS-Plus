@@ -1,6 +1,24 @@
 #if defined(HNS_CUPS) && defined(REGION_P)
 .include "asm_setup.S"
 .global CupReceive,CupVoteLabel,CupWinningLabel,CupReset
+#ifdef HNS_WII_TRANSFER
+.global HnsEmitter
+HnsEmitter:
+cmpwi r3,0
+bne 1f
+lis r3,HnsEmptyEmitter@ha
+addi r3,r3,HnsEmptyEmitter@l
+addi r3,r3,-150
+1:
+lbz r0,150(r3)
+blr
+HnsEmptyEmitter:
+.long 0
+.global HnsLinkHook
+HnsLinkHook:
+mr r4,r23
+b HnsTextureName
+#endif
 CupReceive:
 mr r6,r19
 b HnsImport

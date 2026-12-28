@@ -8,6 +8,10 @@ void ApplyPrivateWFC(void);
 
 // This function loads all the codes that HideNSeek uses after StaticR has loaded
 void loadCodes() {
+#ifdef HNS_WII_TRANSFER
+    extern void WiiInstall(void);
+    WiiInstall();
+#endif
 
 	// These values will be used as filler throughout the function
 	u8 tempVal8;

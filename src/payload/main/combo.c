@@ -34,7 +34,7 @@ static void group(u8 *vr,u32 count){
             PTR(page(0x6b),0x6c4+0x184)=timer;
             PTR(page(0x6c),0x6f0)=timer;
             PTR(page(0x6d),0x6c4)=timer;
-            count+=3;
+            count+=4;
         }
     }
     F(0x8060245c,void,u8*,u32)(vr,count);

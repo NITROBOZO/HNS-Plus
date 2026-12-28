@@ -132,6 +132,7 @@ static void applyPersonal(void){
     *(volatile float*)0x80891b28=prediction?.1f:1.0f;
 }
 #include "hnspreferences.h"
+#include "lobbychat.h"
 typedef struct {
     u8 *page,*parent,*section,*random;
     u32 methods[25],click[5],back[5];
@@ -143,7 +144,20 @@ typedef struct {
     u32 offset;
     u8 scroll[4][0x5c8],text[4][0x474];
     u32 textAction[5];
+    u8 (*keys)[BUTTON_SIZE];
+    u8 shift,length,draftChat[CHAT_MAX+1];
+    u16 line[CHAT_MAX+1];
+    // LayoutUIControl stores floats at +4. The UTF-16 draft can end on a halfword.
+    u8 inputLine[BUTTON_SIZE] __attribute__((aligned(4)));
 } Settings;
+_Static_assert(BUTTON_SIZE % 4 == 0, "button stride");
+#define CHECK_UI_ALIGNMENT(field) _Static_assert(__builtin_offsetof(Settings, field) % 4 == 0, #field " must be word aligned")
+CHECK_UI_ALIGNMENT(inputLine);
+CHECK_UI_ALIGNMENT(rows);
+CHECK_UI_ALIGNMENT(radio);
+CHECK_UI_ALIGNMENT(scroll);
+CHECK_UI_ALIGNMENT(text);
+#undef CHECK_UI_ALIGNMENT
 static Settings *current;
 static u8 *getPage(Settings *s,u32 id){return PTR(s->section,8+4*id);}
 static void setMessage(u8 *b,u32 id){
@@ -195,11 +209,17 @@ static void volumeText(u8 *p,u8 *text,u32 value){
     else if(category==MISC && value<6)setMessage(text,22542+value);
     else if(value<=10)setMessage(text,22500+value);
 }
+#include "chatkeys.h"
 static void panel(Settings *s){
-    u32 cat=s->category;
+    int editing=s->category==CHAT;
+    u32 cat=editing?HOME:s->category;
+    if(s->keys){
+        for(int i=0;i<CHAT_KEYS;i++)visible(s->keys[i],editing);
+        s->inputLine[0x80]=!editing;
+    }
     int preview=cat==PREVIEW,room=cat>=FROOM;
     const u8 *list;
-    u32 count=contextList(s,&list);
+    u32 count=editing?0:contextList(s,&list);
     for(u32 i=0;i<8;i++){
         u8 *b=s->rows[i];
         int active=cat==HOME?i<count:!preview && (i==5 || ((room || cat==RACE) && i==(s->offset?6:7)));
@@ -253,12 +273,24 @@ static void panel(Settings *s){
     FN(0x807e987c,void,u8*,u32,void*)(s->page+0x290,title,0);
     back[0x80]=preview;
     WORD(back,0x174+0x70)=preview?0:1;
+    if(s->keys)s->page[0x290+0x80]=editing;
+    if(editing){
+        s->length=s->shift=s->draftChat[0]=0;
+        chatLabels(s);
+        chatTitle(s);
+        HnsChatInput[2]=0;
+        HnsChatInput[1]=(u32)s->page;
+        HnsChatInput[0]=0x484e5343;
+        FN(0x805bdaf0,void,u8*,u32)(s->keys[10],0);
+        return;
+    }
     if(cat && !preview)FN(0x80605d74,void,u8*,u32)(s->radio[0],0);
     else FN(0x805bdaf0,void,u8*,u32)(preview?back:s->rows[0],0);
 }
 static void show(Settings *s,u32 category){
     s->category=category;
     s->offset=0;
+    if(category==CHAT){panel(s);return;}
     if(category>=FROOM){
         for(u32 i=0;i<sizeof(choices);i++){
             u32 v=category==PREVIEW?(i>=8?HnsActiveExtra[i-8]:i==7?Showdown:*(volatile u8*)(0x800002b1+i)):HnsRules[i+1];
@@ -302,7 +334,7 @@ static void savePanel(Settings *s){
 static void backPress(u8 *p,u32 hud){
     Settings *s=current;
     if(p!=s->page || WORD(p,8)!=4)return;
-    if(s->category==HOME || s->category==PREVIEW){closePanel(s);return;}
+    if(s->category==CHAT || s->category==HOME || s->category==PREVIEW){closePanel(s);return;}
     savePanel(s);
     show(s,HOME);
 }
@@ -311,6 +343,7 @@ static void settingsClick(u8 *p,u8 *b,u32 hud){
     u32 i=WORD(b,0x240),cat=s->category;
     if(p!=s->page || WORD(p,8)!=4 || (i!=8 && b[0x1e9]))return;
     if(i==8){backPress(p,hud);return;}
+    if(cat==CHAT){chatClick(s,i-20);return;}
     if(cat==PREVIEW)return;
     FN(0x805be130,void,u8*,u32,s32)(b,0,-1);
     if(!cat){
@@ -349,11 +382,31 @@ static void activate(u8 *page){
     show(s,s->category);
 }
 static void deactivate(u8 *page){
+    HnsChatInput[0]=0;
     Settings *s=current;
     for(u32 i=0;i<s->hiddenCount;i++)s->hidden[i][0x80]=s->wasHidden[i];
     if(s->context==VOTE && s->random)visible(s->random,!hideRandom);
     s->hiddenCount=0;
     s->parent=0;
+}
+// Mirror FriendRoom::AfterControlUpdate PAL 805d852c..805d8564.
+// A guest loses the room when aid 0 vanishes or the host migrates.
+// The manager ending flag alone is too late: it is set on dialog return.
+static int roomClosing(Settings *s){
+    u8 *p=s->parent,*mgr=getPage(s,0x9c);
+    if(!mgr || mgr[0x2a40])return 1;
+    if(!p)return 0;
+    if(p[0xc] || p[0xdc0])return 1;
+    if(WORD(p,0xdb4)!=1)return 0;
+    u8 *net=chatNet();
+    return !net || !(WORD(net,0x48)&1) || net[0x5a]!=0;
+}
+static void dismissRoomPanel(Settings *s){
+    if(s->category==CHAT){
+        HnsChatInput[0]=HnsChatInput[1]=HnsChatInput[2]=0;
+        s->length=s->draftChat[0]=0;
+    }
+    closePanel(s);
 }
 static void update(u8 *page){
     Settings *s=current;
@@ -363,8 +416,12 @@ static void update(u8 *page){
         if(s->category==PREVIEW && s->frames==120){s->offset=6;panel(s);}
         if(!mgr || FLOAT(mgr,0x6c)<=0 || (s->category==PREVIEW && ++s->frames>=240))closePanel(s);
     }else if(s->context==LOBBY){
-        u8 *mgr=getPage(s,0x9c);
-        if(!mgr || mgr[0x2a40])closePanel(s);
+        if(roomClosing(s))dismissRoomPanel(s);
+        else if(s->category==CHAT && WORD(page,8)==4){
+            u32 count=HnsChatInput[2];
+            HnsChatInput[2]=0;
+            for(u32 i=0;i<count && i<32;i++)chatKey(s,HnsChatInput[3+i]);
+        }
     }
 }
 static void initPanel(u8 *p){
@@ -377,7 +434,20 @@ static void initPanel(u8 *p){
     action(s->click,p,0x44,settingsClick);
     action(s->back,p,0x58,backPress);
     FN(0x805f0d84,void,u8*,u32,u32*,u32,u32)(mgr,1,s->back,0,0);
-    FN(0x8060245c,void,u8*,u32)(p,20);
+    s->keys=0;
+    if(s->context==LOBBY || s->context==FRIENDS)
+        s->keys=FN(0x80229dcc,void*,u32)(CHAT_KEYS*BUTTON_SIZE);
+    FN(0x8060245c,void,u8*,u32)(p,s->keys?21+CHAT_KEYS:20);
+    if(s->keys){
+        load(p,s->inputLine,20+CHAT_KEYS,"ChatDraft","Page0",s->click);
+        visible(s->inputLine,0);
+    }
+    if(s->keys)for(int i=0;i<CHAT_KEYS;i++){
+        char name[]="Chat00";
+        name[4]+=i/10;name[5]+=i%10;
+        load(p,s->keys[i],20+i,name,"Page0",s->click);
+        visible(s->keys[i],0);
+    }
     static const char *const variants[]={"Page0","Page1","Page2","Page3","Page4","SAVE","LEFT","RIGHT"};
     for(u32 i=0;i<8;i++)load(p,s->rows[i],i,i<5?"SettingsPageSelect":"Settings",variants[i],s->click);
     for(u32 i=0;i<6;i++){
@@ -453,13 +523,26 @@ static void entry(u8 *p,u32 index,u32 context){
 static void optionsReady(u8 *first,u32 hud){
     entry(first-0x404,5,OPTIONS);
 }
+#include "chatroom.h"
+#include "skinlabel.h"
 static void roomReady(u8 *first,u32 hud){
-    entry(first-0x2e0,5,LOBBY);
+    u8 *p=first-0x2e0;
+    chatClear();
+    entry(p,5,LOBBY);
+    addSkinLabel(p,7);
+    {
+        u8 *b=FN(0x80229dcc,u8*,u32)(BUTTON_SIZE+20);
+        u32 *handler=(u32*)(b+BUTTON_SIZE);
+        action(handler,p,0x44,openChat);
+        load(p,b,6,"ChatOpen","Page0",handler);
+        setMessage(b,22601);
+        visible(b,1);
+    }
     FN(0x805bdaf0,void,u8*,u32)(first,hud);
 }
 static void friendsReady(u8 *roster,u32 hud){
     u8 *p=roster-0x230;
-    if(WORD(p,4)==FRIENDS && WORD(p,0x34)==7)entry(p,6,FRIENDS);
+    if(WORD(p,4)==FRIENDS && WORD(p,0x34)==8){entry(p,6,FRIENDS);addSkinLabel(p,7);}
     FN(0x805bdaf0,void,u8*,u32)(roster,hud);
 }
 static u8 *randomButton;
@@ -467,6 +550,7 @@ void HnsVotingButton(u8 *vr,u8 *random){
     randomButton=random;
     visible(random,!hideRandom);
     entry(vr,17,VOTE);
+    addSkinLabel(vr,18);
 }
 static void votingUpdate(u8 *vr){
     FN(0x8064aac4,void,u8*)(vr);
@@ -477,6 +561,7 @@ static void votingUpdate(u8 *vr){
     }
 }
 static void roomActivate(u8 *p){
+    chatClear();chat.active=1;chatPeers();
     previewPending=1;
     FN(0x805d8444,void,u8*)(p);
 }
@@ -565,9 +650,16 @@ void ApplySettings(void){
     _directWriteBranch((void*)0x80521784,controller,true);
     _directWrite32((void*)0x805fd750,0x38800006);
     _directWriteBranch((void*)0x805fd8c8,optionsReady,true);
-    _directWrite32((void*)0x805d825c,0x38800006);
+    _directWrite32((void*)0x805d825c,0x38800008);
+    _directWriteBranch((void*)0x805daaa8,chatBmg,true);
+    _directWriteBranch((void*)0x805e4df4,chatBubble,true);
+    _directWrite32((void*)0x808b8fd8+0x34,(u32)roomExit);
+    _directWrite32((void*)0x808b8fd8+0x4c,(u32)roomUpdate);
+    _directWriteBranch((void*)0x8065b15c,chatExport,true);
+    _directWriteBranch((void*)0x8065add8,chatImport,true);
+    _directWriteBranch((void*)0x8065b22c,chatImport,true);
     _directWriteBranch((void*)0x805d8408,roomReady,true);
-    _directWrite32((void*)0x8064cb00,0x38800007);
+    _directWrite32((void*)0x8064cb00,0x38800008);
     _directWriteBranch((void*)0x8064ceec,friendsReady,true);
     _directWrite32((void*)0x808da0ec,(u32)bootMenuUpdate);
     _directWrite32((void*)0x808b9898,(u32)startupUpdate);

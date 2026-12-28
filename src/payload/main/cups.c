@@ -1,6 +1,7 @@
 #if defined(HNS_CUPS) && defined(REGION_P)
 #include "common.h"
 #include "cupcatalog.h"
+#include "racedata.h"
 #include "hnsrandom.h"
 
 // PAL StaticR. The course controls keep their normal 0..31 button IDs.
@@ -226,6 +227,10 @@ static void noMovies(u8 *screen,u32 arg) {
     (void)arg;
 }
 static void afterCupUpdate(u8 *screen) {
+#ifdef HNS_SETTINGS
+    extern void HnsSkinChoice(void);
+    if(*(u32*)(screen+8)==4)HnsSkinChoice();
+#endif
     FN(0x808414b8,void,void*)(screen);
 }
 static const void *actionMethods[]={0,0,scroll};
@@ -458,6 +463,10 @@ static u32 arenaDistance(u8 *from,u8 *to,u32 dir) {
 static void activateArena(u8 *screen) {
     FN(0x8083cd54,void,void*)(screen);
     if(screen!=arenaScreen || !arenaSheet)return;
+#ifdef HNS_SETTINGS
+    extern void HnsSkinChoice(void);
+    HnsSkinChoice();
+#endif
     screen[0x6c8+0x80]=1;
     *(void**)(screen+0x650)=arenaDistance;
     FN(0x80636264,void,void*,u32,u32)(arenaSheet,1,1);
@@ -501,9 +510,80 @@ static void resolveRandom(u8 *handler) {
     // A peer without a catalog vote can only agree on a native slot.
     handler[60]=code?randomSlot(code):hnsDraw(42);
 }
-// SELECT remains 56 bytes. In transit only, the two 16-bit previous
-// ranks carry five catalog bits each. Preserve the low bytes and restore
-// the high bytes (0 for a rank, 0xff for the unranked sentinel) on receipt.
+// Keep the full SELECT vote visible. Only the host's decision waits.
+// A final read, started after everyone's upload, covers late combo changes.
+#if defined(HNS_WII_TRANSFER) || defined(HNS_SETTINGS)
+#ifdef HNS_WII_TRANSFER
+extern int WiiPending(void);
+extern void WiiPoll(int);
+extern u32 WiiProgress(void);
+#define skinPending WiiPending
+#define skinPoll WiiPoll
+#define skinProgress WiiProgress
+#else
+extern int DesktopPending(void);
+extern void DesktopPoll(int),DesktopReset(void);
+extern u32 DesktopProgress(void);
+#define skinPending DesktopPending
+#define skinPoll DesktopPoll
+#define skinProgress DesktopProgress
+#endif
+extern void SkinTitle(u8*,u32,int);
+enum { BUSY=0, CHECK=1, CONFIRMED=2, PUBLISHED=3 };
+static u32 deadlineStart,startedCheck,finalRead,checking,participants;
+static u8 reports[12];
+static u32 reportIds[12];
+static u8 *roomSub(void){
+    u8 *n=*(u8**)0x809c20d8;
+    if(!n || *(u32*)(n+0x291c)>1)return 0;
+    return n+88*(*(u32*)(n+0x291c));
+}
+static u32 report(void){
+    if(checking)return CHECK;
+    if(skinPending())return BUSY;
+    return finalRead?CONFIRMED:PUBLISHED;
+}
+static void votePageTick(u8 *page){
+    u8 *net=roomSub(),*handler=*(u8**)0x809c2100;
+    int refresh=checking;
+    if(net&&handler&&net[90]<12&&net[90]!=net[89]){
+        u32 host=net[90];
+        refresh=reports[host]==CHECK && reportIds[host]==*(u32*)(handler+40);
+    }
+    // Never touch storage or start a transfer in the network callback.
+    skinPoll(refresh&&!finalRead);
+    if(refresh)finalRead=1;
+    FN(0x806441e8,void,void*)(page);
+    // A reply can arrive in the same frame as the winning vote.
+    // Refresh through phase 2 so the roulette never inherits a stale check.
+    if(handler && (handler[61]==1 || handler[61]==2)){
+        u32 count=skinProgress();
+        int pending=skinPending();
+        if(handler[61]==2 && (pending || (count>>8)<(count&255)))pending=2;
+        SkinTitle(page,count,pending);
+    }
+}
+static void decideWhenReady(u8 *handler){
+    u8 *net=roomSub();
+    if(net&&net[89]<12){
+        u32 peers=(*(u32*)(net+72)&4095u)&~(1u<<net[89]);
+        u32 now=FN(0x801aad74,u32,void)();
+        if(!startedCheck){deadlineStart=now;startedCheck=1;participants=peers;}
+        participants&=peers;
+        if(participants && now-deadlineStart<12u*60750000u){
+            if(skinPending())return;
+            for(int i=0;i<12;i++)if(participants&(1u<<i)){
+                if(reportIds[i]!=*(u32*)(handler+40))return;
+                if(reports[i]!=(checking?CONFIRMED:PUBLISHED))return;
+            }
+            if(!checking){checking=1;return;}
+            if(!finalRead)return;
+        }
+    }
+    FN(0x80661ce8,void,u8*)(handler);
+    FN(0x80662034,void,u8*)(handler);
+}
+#endif
 static void exportVote(void *holder,const u8 *data,u32 len) {
     u8 copy[56] __attribute__((aligned(8)));
     _directWriteArray(copy,(void*)data,56);
@@ -515,6 +595,13 @@ static void exportVote(void *holder,const u8 *data,u32 len) {
         u8 *hi=copy+16+n*8;
         *hi=0x80|((*hi==255)<<5)|((id>>(n*5))&31);
     }
+#ifdef HNS_SETTINGS
+    // Rank is 0..12 or FFFF. Its low byte already identifies FFFF.
+    // Reuse the two redundant sentinel flags, preserving all catalog bits.
+    u32 state=report();
+    copy[16]=(copy[16]&~32)|((state&1)<<5);
+    copy[24]=(copy[24]&~32)|((state&2)<<4);
+#endif
     FN(0x8065a34c,void,void*,const void*,u32)(holder,copy,len);
 }
 void *HnsImport(u8 *dest,u8 *data,u32 len,u32 aid) {
@@ -522,8 +609,17 @@ void *HnsImport(u8 *dest,u8 *data,u32 len,u32 aid) {
     u32 id=0;
     if((dest[16]&192)==128 && (dest[24]&192)==128) {
         id=(dest[16]&31)|((dest[24]&31)<<5);
+#ifdef HNS_SETTINGS
+        if(aid<12 && dest[53]==1){
+            reportIds[aid]=*(u32*)(dest+32);
+            reports[aid]=((dest[16]>>5)&1)|((dest[24]>>4)&2);
+        }
+        dest[16]=dest[17]==255?255:0;
+        dest[24]=dest[25]==255?255:0;
+#else
         dest[16]=(dest[16]&32)?255:0;
         dest[24]=(dest[24]&32)?255:0;
+#endif
     }
     if(aid<12)peer[aid]=dest[22]==255 ? validRandom(id) : valid(id,dest[22]);
     return dest;
@@ -543,6 +639,16 @@ static int result(u8 *handler) {
     return slot;
 }
 void ResetCups(void) {
+#ifdef HNS_WII_TRANSFER
+    extern void WiiReset(void);
+    WiiReset();
+#elif defined(HNS_SETTINGS)
+    DesktopReset();
+#endif
+#ifdef HNS_SETTINGS
+    startedCheck=finalRead=checking=participants=0;
+    for(int i=0;i<12;i++)reports[i]=BUSY;
+#endif
     winner=localId=0;
 
     for(int i=0;i<12;i++)peer[i]=0;
@@ -553,10 +659,156 @@ static int coursePath(char *out,u32 len,const char *fmt,const char *base) {
     if(winner)return snprintf(out,len,"Race/Course/hc%d",winner);
     return snprintf(out,len,fmt,base);
 }
+// Race/Kart archives contain both the driver and vehicle. Select per holder,
+// never globally by combo. A missing pack leaves the original My Stuff path.
+// The launcher publishes fixed-size DVD files first and the index last.
+// A row is the 16 hex digits of the FC, slash and archive stem, padded to 64.
+static int liveSkin(char *path){
+#ifdef HNS_WII_TRANSFER
+    extern int WiiLookup(char*);
+    return WiiLookup(path);
+#else
+    const char *map="/hns/live/index.bin";
+    if(FN(0x8015df4c,s32,const char*)(map)<0)return 0;
+    DVDHandle file;
+    if(!FN(0x8015e2bc,int,const char*,DVDHandle*)(map,&file))return 0;
+    u8 scratch[2048+32];
+    char *buf=(char*)(((u32)scratch+31)&~31u);
+    int slot=-1;
+    if(file.length==12288)for(int page=0;page<6;page++){
+        if(FN(0x8015e834,s32,DVDHandle*,void*,u32,u32,u32)(&file,buf,2048,page*2048,2)!=2048)break;
+        for(int i=0;i<32;i++){
+            const char *row=buf+64*i;
+            if(!row[0])continue;
+            int k=0;
+            while(k<48 && row[k] && row[k]==path[11+k])k++;
+            if(k<48 && !row[k] && !path[11+k]){slot=page*32+i;break;}
+        }
+        if(slot>=0)break;
+    }
+    FN(0x8015e568,void,DVDHandle*)(&file);
+    if(slot<0)return 0;
+    snprintf(path,64,"/hns/live/%d.szs",slot);
+    return 1;
+#endif
+}
+static void *sharedKart(char *dst,char *src,u32 size){
+    u8 *mgr=(u8*)dst-0x4e8;
+    u32 offset=*(u32*)(mgr+0x4dc)-(u32)mgr-8;
+    if(offset>=0x150)offset-=0x150;
+    u32 player=offset/0x1c;
+    u8 *net=*(u8**)0x809c20d8,*users=*(u8**)0x809c2108;
+    if(size!=64 || offset%0x1c || player>=12 || !net || !users || !users[0] || !Racedata)goto fallback;
+    RacedataScenario *race=&Racedata->main.scenarios[0];
+    if(race->settings.gamemode!=MODE_PRIVATE_VS && race->settings.gamemode!=MODE_PRIVATE_BATTLE)goto fallback;
+    u32 sub=*(u32*)(net+0x291c);
+    u32 aid=net[0x2920+player];
+    if(sub>1 || aid>=12 || !(*(u32*)(net+0x48+sub*88)&(1u<<aid)))goto fallback;
+    u8 *user=users+(aid==net[0x59+sub*88]?8:0xc8+aid*0xc0);
+    u32 hi=*(u32*)(user+0xa8),lo=*(u32*)(user+0xac);
+    if(!lo || hi>255)goto fallback;
+    const char *prefix="Race/Kart/";
+    for(int i=0;i<10;i++)if(src[i]!=prefix[i])goto fallback;
+    char path[64]="/hns/skins/";
+    for(int i=0;i<16;i++)path[11+i]="0123456789abcdef"[((i<8?hi:lo)>>((7-i%8)*4))&15];
+    path[27]='/';
+    int end=28;
+    for(int i=10;src[i];i++){
+        if(end>=59 || src[i]=='/' || src[i]=='.')goto fallback;
+        path[end++]=src[i];
+    }
+    path[end]=0;
+    if(liveSkin(path)){
+        if(FN(0x8015df4c,s32,const char*)(path)<0)goto fallback;
+        end=0;
+        while(end<60 && path[end] && path[end]!='.')end++;
+        if(end>=60)goto fallback;
+        path[end]=0;
+        return _directWriteArray(dst,path+1,end);
+    }
+    path[end]='.';path[end+1]='s';path[end+2]='z';path[end+3]='s';path[end+4]=0;
+    if(FN(0x8015df4c,s32,const char*)(path)<0)goto fallback;
+    path[end]=0;
+    return _directWriteArray(dst,path+1,end);
+fallback:
+    return _directWriteArray(dst,src,size);
+}
+#ifdef HNS_WII_TRANSFER
+// The pink Bowser-slot skin ships a stock-shaped distant driver with
+// a 2x1 placeholder texture. Use the native single-model path only for
+// that archive. Do not edit the BRRES or force all racers to high detail.
+static int hnsDriverHasLod(const char *name,u32 **file){
+    if(!file||!*file)return 0;
+    u32 *r=*file;
+    if(r[2]==0x28b00 && r[0x360/4]==0x4d444c30 && r[0x364/4]==92704 &&
+       r[0x16d80/4]==0x4d444c30 && r[0x16d84/4]==6880 &&
+       r[0x1a340/4]==0x54455830 && r[0x1a35c/4]==0x00020001 &&
+       r[0x1a380/4]==0x79a78904 && r[0x1a384/4]==0x4fffffff)return 0;
+    return FN(0x8055ba64,int,const char*,u32**)(name,file);
+}
+// PAL equivalents of RR-Pulsar Race/ResourceFixes.cpp (965b590).
+// Game addresses and offsets are for RMCP01. Keep raw transfer validation
+// separate from these runtime checks on already bound resources.
+extern void HnsLinkHook(void),HnsEmitter(void);
+u32 HnsTextureName(u32 link,const u32 *handle){
+    u32 mdl=*handle,size=*(u32*)(mdl+4),offset=link-mdl;
+    if((offset&3)||offset>=size||size-offset<0x34)return 0;
+    u32 start=mdl+*(u32*)(mdl+12),bank=mdl&0xf0000000;
+    if((start&3)||start<bank||start>mdl-16)return 0;
+    u32 end=start+*(u32*)(start+8);
+    if(end<=mdl||end>(bank==0x80000000?0x81800000:0x94000000)||size>end-mdl)return 0;
+    u32 delta=*(u32*)link,name=link+delta;
+    if(!delta||name<start||name>=end)return 0;
+    for(u32 i=name;i<end;i++)if(!*(u8*)i)return name;
+    return 0;
+}
+static int rrRevision(u32 *file){
+    return file&&*file&&FN(0x8004d900,int,u32*)(file);
+}
+static void rrInit(u32 *file){
+    if(file&&*file)FN(0x8004d630,void,u32*)(file);
+}
+static int rrBind(u32 *file,u32 *other){
+    return file&&*file&&other&&*other&&FN(0x8004d1f0,int,u32*,u32*)(file,other);
+}
+static void rrDrain(void *scene){
+    FN(0x8051b0f4,void,void*)(scene);
+    FN(0x8016e654,void,void)();
+    FN(0x8016eab0,void,void)();
+}
+static void *rrAllocate(u8 *heap,u32 size,int alignment){
+    typedef void *(*Alloc)(void*,u32,int);
+    void *block=(*(Alloc**)heap)[5](heap,size,alignment);
+    if(block)return block;
+    u8 *system=FN(0x80008e84,u8*,void)();
+    u8 *mgr=system?*(u8**)(system+0x54):0;
+    u8 *scene=mgr?*(u8**)(mgr+12):0;
+    if(!scene||*(u32*)(scene+40)!=2||*(u8**)(scene+0xc94)!=heap)return 0;
+    u8 *second=*(u8**)(scene+0xc98);
+    if(!second||(*(u16*)(second+28)&1))return 0;
+    return (*(Alloc**)second)[5](second,size,alignment);
+}
+#endif
 void ApplyCups(void) {
     #define CALL(addr,func) _directWriteBranch((void*)addr,func,true)
+#ifdef HNS_WII_TRANSFER
+    CALL(0x807d22f4,hnsDriverHasLod);
+    CALL(0x802299f8,rrAllocate);
+    CALL(0x8055b810,rrRevision);
+    CALL(0x8055b81c,rrInit);
+    CALL(0x8055b838,rrBind);
+    CALL(0x8055b854,rrBind);
+    CALL(0x8051b7cc,rrDrain);
+    CALL(0x802245e8,HnsEmitter);
+    CALL(0x80228a44,HnsLinkHook);
+    _directWrite32((void*)0x80228a48,0x2c030000); // cmpwi r3,0
+    _directWrite32((void*)0x80228a4c,0x4182008c); // skip to next link
+    _directWrite32((void*)0x80228a50,0x7c761b78); // mr r22,r3
+#endif
     extern void HnsMenuAllocation(void);
     CALL(0x80519548,HnsMenuAllocation);
+    CALL(0x80540f08,sharedKart);
+    CALL(0x8054105c,sharedKart);
     CALL(0x80840fd4,initCupPage);
     _directWrite32((void*)0x808d9570,(u32)createCupControl);
     _directWrite32((void*)0x808d9534,(u32)afterCupUpdate);
@@ -607,6 +859,11 @@ void ApplyCups(void) {
     _directWrite32((void*)0x80661f18,0x7fe3fb78); // mr r3,r31
     CALL(0x80661f1c,resolveRandom);
     _directWriteBranch((void*)0x80661f20,(void*)0x80662010,false);
+#ifdef HNS_SETTINGS
+    CALL(0x80643b58,votePageTick);
+    CALL(0x80661490,decideWhenReady);
+    _directWrite32((void*)0x80661498,0x60000000); // allocation now follows decision above
+#endif
     CALL(0x80661040,exportVote);
     CALL(0x80661130,CupReceive);
     CALL(0x806440a0,getVote);
@@ -624,4 +881,5 @@ void ApplyCups(void) {
     _directWrite32((void*)0x805407d4,0x48000020);
 }
 #endif
+
 

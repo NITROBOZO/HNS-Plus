@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1.0">
+    <name>HNS Plus</name>
+    <coder>HNS Plus / Riivolution team</coder>
+    <version>210 Direct 4</version>
+    <short_description>Text launcher - PAL disc</short_description>
+    <long_description>Unofficial fork of CLF78's HideNSeek. Choose My Stuff with Left and Right. Press A to check your PAL Mario Kart Wii disc and play. Sharing is off by default. Uses the Riivolution engine by Aaron, tueidj, Tempus and megazig.</long_description>
+    <ahb_access/>
+</app>

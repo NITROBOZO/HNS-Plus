@@ -11,7 +11,7 @@ HNS Plus is a fork of CLF78â€™s Mario Kart Wii HideNSeek mod. The PAL build
 ## Play
 
 - **Windows** â€” Install the [launcher](https://github.com/NITROBOZO/HNS-Plus-Launcher), select a clean PAL RMCP01 ISO or WBFS, and choose WiiCompiled or Dolphin.
-- **Dolphin with Riivolution** â€” Extract the Riivolution ZIP, right-click your PAL game, choose Start with Riivolution Patches and open `riivolution/HNS-Plus.xml`. Enable HNS Plus. Use the same build as your friends.
+- **Standalone Wii and Dolphin** — Follow the HNS Plus 210 instructions below.
 
 ## Changes
 
@@ -20,7 +20,17 @@ HNS Plus is a fork of CLF78â€™s Mario Kart Wii HideNSeek mod. The PAL build
 - Enable Showdown in Settings > Froom to reveal everyone on the minimap during the last minute.
 - Use Hybrid drift, My Stuff and optional launcher-managed patches.
 
-## Release 209.1
+## HNS Plus 210
+
+Use matching builds for lobby chat and on-demand skin sharing. The host waits up to 12 seconds after voting for skin confirmations. Sharing is optional. Share Skins sends selected custom models and your profile identifier to BOZO WFC for other players to download. Only share models you have permission to share.
+
+- [Standalone Wii and Dolphin ZIP](https://github.com/NITROBOZO/HNS-Plus/releases/download/hns-210.0/HNS-Plus-Riivolution-Wii-Dolphin.zip) includes the Homebrew Channel app. Use a PAL RMCP01 disc on Wii or your own PAL dump in Dolphin. Choose your platform and Base, My Stuff or Share Skins in Riivolution. In Dolphin, set SD Root to the extracted folder.
+- On Wii, extract to a FAT32 SD or USB root. Preserve hnsWii/auto.bin when updating. The Homebrew Channel app can launch the disc directly. Use Left/Right for My Stuff and A to play.
+- WheelWizard 1.2.22 uses the managed HNS-Plus-Riivolution.zip and WiiCompiled build 9. Keep the launcher open during play for skin sync. The Windows setup uses your own game image.
+
+## Previous releases
+
+### Release 209.1
 
 Update Dolphin or select build 7 in the launcher's WiiCompiled settings. Build 6 remains compatible with room protocol 209. This update checks the correct peer before reporting a track mismatch and restores missing speedometer textures. Run `python3 tools/test-track.py /path/to/native/src/bin` from the PAL checkout to test both payloads.
 
