@@ -1,13 +1,30 @@
-// Reuse the two transfer buffers. No roster scan, extra heap or network work
-// on the menu thread. Only the opt-in Riivolution choice maps this marker.
-static int expandRace(u8 *out,const u8 *src,int n){
+// DVD offsets and DMA lengths stay aligned. Never decode the final padding.
+static int discChunk(DVDHandle *file,u8 *dst,int offset,int size){
+    int got=F(0x8015e834,s32,DVDHandle*,void*,u32,u32,u32)(file,dst,(size+31)&~31u,offset,2);
+    return got>=size;
+}
+// Keep the existing disc scratch space. At a Yaz0 group boundary at
+// most 25 bytes are needed (one flag byte plus eight 3-byte runs).
+static int expandWindow(u8 *out,u8 *src,int n,DVDHandle *file,int length){
+    int offset=0,capacity=n;
     if(n<16)return 0;
-    if(read32(src)==0x55aa382d){copy(out,src,n);return n;}
+    if(read32(src)==0x55aa382d){
+        copy(out,src,n);
+        if(n<length&&!discChunk(file,out+n,n,length-n))return 0;
+        return length;
+    }
     if(!same(src,"Yaz0",4))return 0;
     u32 end=read32(src+4),pos=0;
     if(end>LIMIT)return 0;
     int i=16;
     while(pos<end){
+        if(n-i<25 && offset+n<length){
+            int consumed=i&~31;
+            offset+=consumed;i-=consumed;
+            n=length-offset;
+            if(n>capacity)n=capacity;
+            if(!consumed||!discChunk(file,src,offset,n))return 0;
+        }
         if(i>=n)return 0;
         int flags=src[i++];
         for(int bit=128;bit&&pos<end;bit>>=1){
@@ -23,6 +40,9 @@ static int expandRace(u8 *out,const u8 *src,int n){
         }
     }
     return pos;
+}
+static int expandRace(u8 *out,u8 *src,int n){
+    return expandWindow(out,src,n,0,n);
 }
 typedef struct {u8 *data;u32 size;u8 *node;} RacePart;
 static int raceParts(u8 *buf,int n,RacePart *parts){
@@ -66,13 +86,28 @@ static int readBase(Work*w,const char *name,u8 *out,int limit){
     snprintf(path,sizeof path,"/Race/Kart/%s",name);
     DVDHandle file;
     if(!F(0x8015e2bc,int,const char*,DVDHandle*)(path,&file))return 0;
-    int n=file.length,got=0;
-    if(n>=16&&n<=sizeof w->disc)
-        got=F(0x8015e834,s32,DVDHandle*,void*,u32,u32,u32)(&file,w->disc,(n+31)&~31u,0,2);
+    int n=file.length,result=0;
+    if(n>=16&&n<=limit){
+        int first=n>(int)sizeof w->disc?(int)sizeof w->disc:n;
+        if(discChunk(&file,w->disc,0,first) &&
+           (!same(w->disc,"Yaz0",4)||read32(w->disc+4)<=(u32)limit))
+            result=expandWindow(out,w->disc,first,&file,n);
+    }
     F(0x8015e568,void,DVDHandle*)(&file);
-    if(n<16||got<n||n>limit||n>sizeof w->disc)return 0;
-    if(same(w->disc,"Yaz0",4)&&read32(w->disc+4)>limit)return 0;
-    return expandRace(out,w->disc,n);
+    return result;
+}
+#include "stock_parts.h"
+// The same archive can be exposed at both paths by another Riivolution
+// overlay. Compare against known PAL components before declaring it stock.
+static int stockPart(const RacePart *part){
+    SHA256_CTX ctx;u8 hash[32];
+    sha256_init(&ctx);sha256_update(&ctx,part->data,part->size);sha256_final(&ctx,hash);
+    u32 a=read32(hash),b=read32(hash+4);
+    for(u32 i=0;i<sizeof(stockParts)/sizeof(stockParts[0]);i++){
+        if(stockParts[i][0]>a)break;
+        if(stockParts[i][0]==a&&stockParts[i][1]==b)return 1;
+    }
+    return 0;
 }
 static int myStuff(Work*w,const char *name,int usb){
     char path[96] AL;
@@ -96,6 +131,9 @@ static int myStuff(Work*w,const char *name,int usb){
     for(int k=0;k<2;k++){
         total+=(mod[k].size+31)&~31u;
         if(mod[k].size!=base[k].size||!same(mod[k].data,base[k].data,mod[k].size))changed|=1<<k;
+    }
+    if(!changed){
+        for(int k=0;k<2;k++)if(!stockPart(&mod[k]))changed|=1<<k;
     }
     if(total>LIMIT)return -2;
     for(int k=0;k<2;k++)if(changed&(1<<k)){

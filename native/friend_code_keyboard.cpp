@@ -33,7 +33,7 @@ constexpr size_t kFriendCodeDigits = 12;
 std::mutex g_pendingMutex;
 std::vector<int> g_pending;
 std::atomic_bool g_chatFocused{false};
-constexpr uint32_t chatInput = 0x817dc608;
+constexpr uint32_t chatInput = 0x817dce68;
 static int chatKey(const SDL_KeyboardEvent& e) {
     if (e.mod & (SDL_KMOD_CTRL|SDL_KMOD_ALT|SDL_KMOD_GUI)) return 0;
     if (e.key == SDLK_BACKSPACE) return 8;

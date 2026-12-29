@@ -17,7 +17,7 @@ void DesktopReset(void){desktopRetry=desktopProgress=desktopWaiting=0;if(lastCho
 // Called on the Vote page thread, never from the SELECT packet sender.
 void DesktopPoll(int refresh){
     static u32 last;
-    if(!hasVoteMonitor||!lastChoice)return;
+    if(!HnsSkinSharing||!hasVoteMonitor||!lastChoice)return;
     if(refresh)desktopRetry=desktopWaiting=1;
     u32 now=FN(0x801aad74,u32,void)();
     if(now-last<15187500u)return;
@@ -72,7 +72,18 @@ static int announceSlot(u32 *data,u32 slot,u32 choice){
     return 1;
 }
 // Only publish committed selections, never the character/vehicle hover animation.
+static void skinTick(SkinLabel*);
+static void syncSettingChanged(void){
+#ifdef HNS_WII_TRANSFER
+    extern void WiiReset(void);
+    WiiReset();
+#else
+    desktopRetry=desktopProgress=desktopWaiting=0;
+    if(!HnsSkinSharing && lastSkinSlot)announceSlot(lastSkinCookie,0,0);
+#endif
+}
 void HnsSkinChoice(void){
+    if(!HnsSkinSharing)return;
 #ifndef HNS_WII_TRANSFER
     if(!lastSkinSlot)return;
 #endif
@@ -91,6 +102,7 @@ void HnsSkinChoice(void){
     }
 }
 static void skinTick(SkinLabel *label){
+    if(!HnsSkinSharing){label->button[0x80]=1;label->frames=0;return;}
     if(label->frames){label->frames--;return;}
     label->frames=59;
     u8 *save=*(u8**)0x809bd748;
@@ -159,6 +171,11 @@ void SkinTitle(u8 *page,u32 progress,int pending){
         HnsUploadName(file);
         snprintf(line,sizeof line,"%u/%u - %s: %s",done,total,why,file);
     }else if(!pending&&!total)snprintf(line,sizeof line,"Skins ready - no downloads");
+#endif
+    if(!HnsSkinSharing)snprintf(line,sizeof line,"Skin sharing off");
+#ifndef HNS_WII_TRANSFER
+    else if(!hasVoteMonitor)snprintf(line,sizeof line,"Skin sync unavailable");
+    else if(!pending&&!total)snprintf(line,sizeof line,"Skins ready - no downloads");
 #endif
     int i=0;
     for(;i<47&&line[i];i++)text[i]=line[i];

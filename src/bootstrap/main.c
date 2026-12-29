@@ -3,7 +3,7 @@
 
 // External functions and data (made in ASM to prevent random unnecessary zeroes)
 loaderFunctions funcs[4];
-char filename[19];
+extern char filename[];
 void* StartFunc;
 void ThirtyFPS1();
 int regionCheck();
@@ -19,7 +19,19 @@ void readPayload() {
 
 	// Open the file
 	DVDHandle fd;
-	bool ret = funcs[region].DVDOpen(filename, &fd);
+	char *path = filename;
+#ifdef HNS_AUTO_PLATFORM
+    // PAL standalone Riivolution only. HBC and managed builds keep their own loader.
+    if (region == 0) {
+        static char device[32] __attribute__((aligned(32))) = "/dev/dolphin";
+        int ios = ((int (*)(const char*,int))0x801938f8)(device, 0);
+        if (ios >= 0) {
+            ((int (*)(int))0x80193ad8)(ios);
+            path = "/hns/Dolphin.bin";
+        }
+    }
+#endif
+    bool ret = funcs[region].DVDOpen(path, &fd);
 
 	// Failsafe
 	if (!ret) {
@@ -29,12 +41,26 @@ void readPayload() {
 	}
 
 	// Read the file (destination must be aligned by 32!)
-	funcs[region].DVDReadPrio(&fd, &StartFunc, fd.length, 0, 0);
+	#ifdef HNS_AUTO_PLATFORM
+    if (!ret) return;
+    int bytes = fd.length;
+    int got = bytes > 0 && bytes <= 0x18000 && !(bytes & 31)
+        ? funcs[region].DVDReadPrio(&fd, &StartFunc, bytes, 0, 0) : -1;
+#else
+    funcs[region].DVDReadPrio(&fd, &StartFunc, fd.length, 0, 0);
+#endif
 
 	// Close it
 	funcs[region].DVDClose(&fd);
 
-	// Run the payload
+	#ifdef HNS_AUTO_PLATFORM
+    if (got < 0 || got != bytes) {
+        u32 fg=0xffffffff,bg=0;
+        funcs[region].OSFatal(&fg,&bg,"HNS Plus: incomplete game code. Extract the full ZIP again.");
+        return;
+    }
+#endif
+    // Run the payload
 	((void(*)(void))StartFunc)();
 }
 

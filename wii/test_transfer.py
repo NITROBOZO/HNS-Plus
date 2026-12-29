@@ -91,8 +91,9 @@ def hook(u,a,n,d):
   dvd=stock if string(x)=='/Race/Kart/'+name else files.get(string(x).replace('/hns/local/','file/hns/My Stuff/'))
   if dvd:word(y+0x34,len(dvd));r=1
  elif a==0x8015e834:
-  assert z%32==0 and y%32==0 and z>=len(dvd)
-  u.mem_write(y,dvd.ljust(z,bytes(1)));r=z
+  offset=get(6)
+  assert z%32==0 and y%32==0 and offset%32==0 and offset+z<=(len(dvd)+31)&~31
+  u.mem_write(y,dvd[offset:offset+z].ljust(z,bytes(1)));r=z
  elif a==0x8015e568:r=1
  elif a==0x801938f8:
   fd=string(x);pos=0;r=4 if fd in files or fd=="/dev/es" else -1

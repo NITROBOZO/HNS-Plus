@@ -2,6 +2,43 @@
 .include "asm_setup.S"
 .global CupReceive,CupVoteLabel,CupWinningLabel,CupReset
 #ifdef HNS_WII_TRANSFER
+# RMCP SetModelTEVSwapMode has already saved LR and r25, and r25
+# contains the model. Use a private frame for the call and preserve r3.
+.global HnsSwapEntry
+HnsSwapEntry:
+stwu r1,-32(r1)
+stw r3,16(r1)
+mr r3,r25
+bl HnsCanSwap
+cmpwi r3,0
+lwz r3,16(r1)
+addi r1,r1,32
+lis r12,0x8056
+beq 1f
+mr r4,r25
+lwz r5,0x10(r4)
+ori r12,r12,0xaa40
+b 2f
+1:
+ori r12,r12,0xab18
+2:
+mtctr r12
+bctr
+# RMCP ResAnmChr::GetAnmResult. An absent dictionary or entry
+# leaves r5 null. Return an unbound result (flags = 0), preserving LR.
+.global HnsAnimationNode
+HnsAnimationNode:
+cmpwi r5,0
+bne 1f
+li r0,0
+stw r0,0(r4)
+blr
+1:
+lwz r8,4(r5)
+lis r12,0x8005
+ori r12,r12,0x5594
+mtctr r12
+bctr
 .global HnsEmitter
 HnsEmitter:
 cmpwi r3,0

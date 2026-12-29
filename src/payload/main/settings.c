@@ -28,6 +28,9 @@ u8 HnsActiveExtra[3];
 // Byte zero is reserved for the game mode, selected on Start.
 u8 HnsRules[12] __attribute__((aligned(4)))={0};
 u8 HnsRememberCups=0,HnsQuietFinish=0;
+u8 HnsSkinSharing;
+static u8 sharingConfigured;
+static void syncSettingChanged(void);
 static u8 reservedFlash,fastMenus,prediction,engineVolume,voiceVolume;
 static u8 startupLicense,startupChecked,bootOnline,bootHandled;
 static u8 hideRandom,previewPending,autoAccel,disableBloom,halfRate,reset;
@@ -113,7 +116,7 @@ static const Option personal[][12]={
     [MENU]={TOGGLE(fastMenus,22462,0),{&HnsAlphabetical,22491,22492,2,0},TOGGLE(HnsRememberCups,22463,0),TOGGLE(bootOnline,22554,0)},
     [SOUND]={TOGGLE(HnsQuietFinish,22464,1)},
     [MISC]={{&reset,22418,22476,2,0}},
-    [ONLINE]={TOGGLE(hideRandom,22467,1),TOGGLE(prediction,22468,1),TOGGLE(HnsHideTags,22469,1),TOGGLE(HnsPrivacy,22524,0)}
+    [ONLINE]={TOGGLE(hideRandom,22467,1),TOGGLE(prediction,22468,1),TOGGLE(HnsHideTags,22469,1),TOGGLE(HnsPrivacy,22524,0),{&HnsSkinSharing,22562,22563,2,0}}
 };
 static void setRate(void){
     u8 *scene=FN(0x8051bed0,u8*,void)();
@@ -218,6 +221,8 @@ static void panel(Settings *s){
         s->inputLine[0x80]=!editing;
     }
     int preview=cat==PREVIEW,room=cat>=FROOM;
+    // Lock the whole page, including pointer hit boxes, while showing the rules.
+    s->page[0x6c+0xc]=preview;
     const u8 *list;
     u32 count=editing?0:contextList(s,&list);
     for(u32 i=0;i<8;i++){
@@ -309,6 +314,8 @@ static void closePanel(Settings *s){
         FN(0x8060247c,void,u8*)(s->page);
 }
 static void savePanel(Settings *s){
+    if(s->category==PREVIEW || (s->category==FROOM && s->context==VOTE))return;
+    u8 priorSharing=HnsSkinSharing;
     u32 cat=s->category;
     u32 selected=WORD(s->scroll[0],0x204);
     if(cat==MENU && selected<12)HnsColor=selected;
@@ -329,6 +336,8 @@ static void savePanel(Settings *s){
         }
         applyPersonal();
     }
+    if(cat==ONLINE || priorSharing!=HnsSkinSharing)sharingConfigured=1;
+    if(priorSharing!=HnsSkinSharing)syncSettingChanged();
     storePreferences();
 }
 static void backPress(u8 *p,u32 hud){
@@ -385,6 +394,7 @@ static void deactivate(u8 *page){
     HnsChatInput[0]=0;
     Settings *s=current;
     for(u32 i=0;i<s->hiddenCount;i++)s->hidden[i][0x80]=s->wasHidden[i];
+    if(s->category==PREVIEW)page[0x6c+0xc]=0;
     if(s->context==VOTE && s->random)visible(s->random,!hideRandom);
     s->hiddenCount=0;
     s->parent=0;
@@ -413,7 +423,20 @@ static void update(u8 *page){
     for(u32 i=0;i<s->hiddenCount;i++)s->hidden[i][0x80]=1;
     if(s->context==VOTE){
         u8 *mgr=getPage(s,0x90);
-        if(s->category==PREVIEW && s->frames==120){s->offset=6;panel(s);}
+        if(s->category==PREVIEW){
+            page[0x6c+0xc]=1;
+            if(s->frames==120){s->offset=6;panel(s);}
+            // Radio controls can animate a selection before calling chooseRadio.
+            for(u32 i=0;i<6 && i+s->offset<sizeof(choices);i++){
+                u8 *r=s->radio[i];
+                u32 v=s->draft[i+s->offset];
+                if(WORD(r,0x204)!=v || WORD(r,0x208)!=v){
+                    WORD(r,0x204)=WORD(r,0x208)=v;
+                    FN(0x80605f24,void,u8*)(r);
+                }
+                acceptInput(r+0x210,0);
+            }
+        }
         if(!mgr || FLOAT(mgr,0x6c)<=0 || (s->category==PREVIEW && ++s->frames>=240))closePanel(s);
     }else if(s->context==LOBBY){
         if(roomClosing(s))dismissRoomPanel(s);

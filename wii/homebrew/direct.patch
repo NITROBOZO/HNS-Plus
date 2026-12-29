@@ -772,7 +772,7 @@
 +}
 --- a/launcher/source/haxx.cpp
 +++ b/launcher/source/haxx.cpp
-@@ -1,1962 +1,1950 @@
+@@ -1,1962 +1,1951 @@
 -#include "haxx.h"
 -#include "launcher.h"
 -#include "wdvd.h"
@@ -2964,14 +2964,15 @@
 +	bool hasdefault = false;
 +	int ret;
 +
-+	ret = File_Fat_Mount(SD_DISK, "sd");
++	extern int hnsDrive;
++	ret = hnsDrive==1 ? File_Fat_Mount(SD_DISK, "sd") : -1;
 +	if (ret >= 0) {
 +		mounted->push_back(ret);
 +		DEFAULT();
 +//		RunBootmii();
 +	}
 +
-+	ret = File_Fat_Mount(USB_DISK, "usb");
++	ret = hnsDrive==2 ? File_Fat_Mount(USB_DISK, "usb") : -1;
 +	if (ret >= 0) {
 +		mounted->push_back(ret);
 +		DEFAULT();
@@ -6811,7 +6812,7 @@
 +}
 --- a/launcher/source/main.cpp
 +++ b/launcher/source/main.cpp
-@@ -1,54 +1,27 @@
+@@ -1,54 +1,38 @@
 -#include <gccore.h>
 -#include <stdio.h>
 -#include <stdlib.h>
@@ -6884,10 +6885,21 @@
 +
 +#include "init.h"
 +
-+bool hnsUSB;
++// Capture HBC argv before IOS changes. Unknown forwarders must choose.
++int hnsDrive;
++static int bootDrive(const char *path){
++    if(!path) return 0;
++    if(!strncasecmp(path,"/mnt/usb/",9)) return 2;
++    if(!strncasecmp(path,"/mnt/sd/",8)) return 1;
++    int drive=!strncasecmp(path,"usb",3)?2:!strncasecmp(path,"sd",2)?1:0;
++    if(!drive) return 0;
++    path+=drive==2?3:2;
++    if(*path=='0'||*path=='1') ++path;
++    return *path==':' ? drive : 0;
++}
 +int main(int argc, char *argv[])
 +{
-+	hnsUSB = argc && argv && argv[0] && !strncasecmp(argv[0],"usb",3);
++	hnsDrive = bootDrive(argc>0 && argv ? argv[0] : NULL);
 +	Initialise();
 +
 +    extern int HNS_Run();
@@ -7553,9 +7565,9 @@
 +#include "hns.inc"
 --- /dev/null
 +++ b/launcher/source/hns.inc
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,210 @@
 +#include <malloc.h>
-+extern bool hnsUSB;
++extern int hnsDrive;
 +
 +static bool present(const string &path) {
 +    Stats st;
@@ -7654,6 +7666,17 @@
 +int HNS_Run(){
 +    const char *names[]={"Off","Local only","Share selected skin"};
 +    int mode=0;
++    if(!hnsDrive){
++        printf("\033[2J\033[3;5HHNS PLUS v5   Launch drive unknown\n");
++        printf("    [Left] SD    [Right] USB    [B] Exit\n");
++        while(!hnsDrive){
++            HNSKey k=input();
++            if(k==Back){WPAD_Shutdown();return 0;}
++            if(k==Left)hnsDrive=1;
++            if(k==Right)hnsDrive=2;
++        }
++    }
++    const char *device=hnsDrive==2?"USB":"SD";
 +    // Discard input queued while opening the app.
 +    WPAD_ScanPads();
 +    PAD_ScanPads();
@@ -7661,7 +7684,7 @@
 +    bool redraw=true;
 +    for(;;){
 +        if(redraw){
-+            printf("\033[2J\033[3;5H\033[36mHNS PLUS v4\033[37m    PAL  /  USB or SD\n");
++            printf("\033[2J\033[3;5H\033[36mHNS PLUS v5\033[37m    PAL  /  %s\n",device);
 +            printf("    Unofficial fork of CLF78's HideNSeek\n\n");
 +            printf("    > My Stuff    \033[36m< %-19s >\033[37m\n\n",names[mode]);
 +            printf("    %s\n\n",mode==2?"Share selected race models with room players.":"No skin uploads.");
@@ -7711,22 +7734,21 @@
 +    WPAD_Shutdown();
 +    released=true;
 +    if(Haxx_Init()<0) return fail("Disc loader unavailable.");
-+    printf("\033[2J\033[3;5HHNS PLUS   v4   Checking USB and SD...\n");
++    printf("\033[2J\033[3;5HHNS PLUS   v5   Checking %s...\n",device);
 +    Haxx_Mount(&Mounted);
 +    Launcher_ScrubPlaytimeEntry();
 +    int fs=-1;
 +    string root;
-+    for(int pass=0;pass<2 && fs<0;++pass){
-+        for(size_t i=0;i<Mounted.size();++i){
-+            char mount[256] __attribute__((aligned(32)))={};
-+            if(File_GetMountPoint(Mounted[i],mount,sizeof mount)<0) continue;
-+            if(strcmp(mount,(hnsUSB ^ bool(pass))?"/mnt/usb":"/mnt/sd")) continue;
-+            if(!present(string(mount)+"/hnsWii/choice0.txt")) continue;
-+            root=mount;fs=Mounted[i];break;
-+        }
++    for(size_t i=0;i<Mounted.size();++i){
++        char mount[256] __attribute__((aligned(32)))={};
++        if(File_GetMountPoint(Mounted[i],mount,sizeof mount)<0) continue;
++        if(strcmp(mount,hnsDrive==2?"/mnt/usb":"/mnt/sd")) continue;
++        root=mount;fs=Mounted[i];break;
 +    }
-+
-+    if(fs<0) return fail("Missing hnsWii folder on USB or SD.");
++    if(fs<0 || File_SetDefault(fs)<0)
++        return fail(hnsDrive==2?"Cannot mount launch USB.":"Cannot mount launch SD.");
++    if(!present(root+"/hnsWii/choice0.txt"))
++        return fail(hnsDrive==2?"Missing hnsWii on launch USB.":"Missing hnsWii on launch SD.");
 +    if(RVL_Initialize()<0 || Launcher_Init()!=LauncherStatus::OK)
 +        return fail("Disc interface unavailable.");
 +    RVL_SetFST(NULL,0);

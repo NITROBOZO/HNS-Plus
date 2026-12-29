@@ -32,7 +32,13 @@ static int sd(const char*path,u8*data,int size,int write){
 }
 #endif
 typedef struct {
-    u8 key[96],wire[MAX+2048],raw[LIMIT],block[18432],disc[192*1024];
+    u8 key[96],wire[MAX+2048],raw[LIMIT],block[18432];
+#ifdef HNS_DOLPHIN_DIRECT
+    // A second My Stuff overlay can also replace the reference archive.
+    u8 disc[256*1024];
+#else
+    u8 disc[192*1024];
+#endif
     u8 rows[11][ROW],ad[36];
     u32 serial,started;
 } Work;
@@ -359,7 +365,7 @@ static void syncRound(Work*w,u32 combo){
     slotName(me.name,combo);
     int usb=F(0x8015df4c,int,const char*)("/hns/share-usb.bin")>=0;
     int upload;
-    if(usb||F(0x8015df4c,int,const char*)("/hns/share-local.bin")>=0){
+    if(usb||F(0x8015df4c,int,const char*)("/hns/share-local.bin")>=0||F(0x8015df4c,int,const char*)("/hns/disc-base.bin")>=0){
         upload=myStuff(w,me.name,usb);
         if(upload<=0){
             if(w->serial==generation)localResult=-upload;
@@ -450,7 +456,7 @@ void WiiReset(void){generation++;localResult=-1;mask=selection=waiting=requested
 void WiiSelect(u32 d,u32 k){
     u32 combo=0x10000|(d<<8)|k;
 #ifdef HNS_DOLPHIN_DIRECT
-    if(!selection&&!requested&&F(0x8015df4c,int,const char*)("/hns/share-local.bin")<0)return;
+    if(!selection&&!requested&&F(0x8015df4c,int,const char*)("/hns/disc-base.bin")<0)return;
 #endif
     if(!workspace||selection==combo||d>=42||k>=36)return;
     if(requested!=combo){

@@ -664,6 +664,8 @@ static int coursePath(char *out,u32 len,const char *fmt,const char *base) {
 // The launcher publishes fixed-size DVD files first and the index last.
 // A row is the 16 hex digits of the FC, slash and archive stem, padded to 64.
 static int liveSkin(char *path){
+    extern u8 HnsSkinSharing;
+    if(!HnsSkinSharing)return 0;
 #ifdef HNS_WII_TRANSFER
     extern int WiiLookup(char*);
     return WiiLookup(path);
@@ -734,6 +736,29 @@ fallback:
     return _directWriteArray(dst,src,size);
 }
 #ifdef HNS_WII_TRANSFER
+static int modelRange(u32 ptr,u32 len){
+    if(ptr&3)return 0;
+    if(ptr>=0x80004000 && ptr<0x81800000)return len<=0x81800000-ptr;
+    return ptr>=0x90000000 && ptr<0x94000000 && len<=0x94000000-ptr;
+}
+// PAL ResMdl::GetResMatNumEntries. A missing model has no materials.
+static u32 hnsMaterialCount(const u32 *handle){
+    if(!modelRange((u32)handle,4))return 0;
+    u32 mdl=*handle;
+    if(!modelRange(mdl,0x34)||*(u32*)mdl!=0x4d444c30)return 0;
+    u32 size=*(u32*)(mdl+4),off=*(u32*)(mdl+0x30);
+    if(size<0x34||!modelRange(mdl,size)||off<0x34||(off&3)||off>size-24)return 0;
+    u32 *dict=(u32*)(mdl+off),bytes=dict[0],count=dict[1];
+    if(bytes<24||bytes>size-off||count>(bytes-24)/16)return 0;
+    return count;
+}
+// Some custom models lack the expected second scene handle. The
+// adjacent material count is not a pointer. Never enter TEV setup for it.
+int HnsCanSwap(const u32 *model){
+    if(!modelRange((u32)model,20)||!hnsMaterialCount(model+3))return 0;
+    u32 handle=model[4];
+    return modelRange(handle,8)&&*(u32*)(handle+4)==1&&modelRange(*(u32*)handle,8);
+}
 // The pink Bowser-slot skin ships a stock-shaped distant driver with
 // a 2x1 placeholder texture. Use the native single-model path only for
 // that archive. Do not edit the BRRES or force all racers to high detail.
@@ -792,6 +817,12 @@ static void *rrAllocate(u8 *heap,u32 size,int alignment){
 void ApplyCups(void) {
     #define CALL(addr,func) _directWriteBranch((void*)addr,func,true)
 #ifdef HNS_WII_TRANSFER
+    _directWriteBranch((void*)0x8004ea50,hnsMaterialCount,false);
+    extern void HnsSwapEntry(void);
+    _directWriteBranch((void*)0x8056aa3c,HnsSwapEntry,false);
+    // A material with no TEV object needs no swap. Continue the loop.
+    _directWrite32((void*)0x8056aab8,0x41820044); // beq 8056aafc
+    _directWrite32((void*)0x8056aabc,0x4800001c); // b 8056aad8
     CALL(0x807d22f4,hnsDriverHasLod);
     CALL(0x802299f8,rrAllocate);
     CALL(0x8055b810,rrRevision);
@@ -799,6 +830,8 @@ void ApplyCups(void) {
     CALL(0x8055b838,rrBind);
     CALL(0x8055b854,rrBind);
     CALL(0x8051b7cc,rrDrain);
+    extern void HnsAnimationNode(void);
+    _directWriteBranch((void*)0x80055590,HnsAnimationNode,false);
     CALL(0x802245e8,HnsEmitter);
     CALL(0x80228a44,HnsLinkHook);
     _directWrite32((void*)0x80228a48,0x2c030000); // cmpwi r3,0

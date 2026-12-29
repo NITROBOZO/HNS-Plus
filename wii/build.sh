@@ -12,7 +12,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 cp -r src "$tmp/"
 ln -s "$root/../../HideNSeek/devkitPPC" "$tmp/devkitPPC"
-cp wii/dolphin/{cache,slots}.h wii/mystuff.h "$tmp/src/include/"
+cp wii/dolphin/{cache,slots}.h wii/mystuff.h wii/stock_parts.h "$tmp/src/include/"
 cp wii/transfer.c "$tmp/src/payload/main/"
 cp wii/vendor/sha256.h "$tmp/src/include/"
 cp wii/vendor/sha256.c "$tmp/src/payload/main/"
