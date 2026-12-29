@@ -694,6 +694,53 @@ static int liveSkin(char *path){
     return 1;
 #endif
 }
+#ifdef HNS_WII_TRANSFER
+extern u8 HnsMyStuff;
+// Route only replacement directories. Keep Race/Kart on disc for the
+// stock component comparison and use sharedKart for per-player models.
+extern int HnsDiscLookup(const char *);
+static int localPrefix(const char *s,const char *prefix){
+    while(*prefix){
+        char ch=*s++;
+        if(ch>='A'&&ch<='Z')ch+='a'-'A';
+        if(ch!=*prefix++)return 0;
+    }
+    return 1;
+}
+// DVD path aliases keep unmodified disc data available to skin sync.
+// Patches take precedence over My Stuff. Nested paths win over basenames.
+int HnsOverride(char *out,int cap,const char *s,int patchesOnly){
+    const char *leaf=s;
+    int i=0;
+    for(;s[i];i++){
+        if(i>=cap-16 || (s[i]=='.' && s[i+1]=='.') || s[i]==':' || s[i]==92)return -1;
+        if(s[i]=='/')leaf=s+i+1;
+    }
+    if(!*leaf)return -1;
+    static const char *dirs[]={"built","patches","local","mystuff"};
+    for(int k=0;k<((!patchesOnly && HnsMyStuff)?4:2);k++){
+        for(int flat=0;flat<2;flat++){
+            if(flat && leaf==s)break;
+            snprintf(out,cap,"/hns/%s/%s",dirs[k],flat?leaf:s);
+            int id=FN(0x8015df4c,s32,const char*)(out);
+            if(id>=0)return id;
+        }
+    }
+    return -1;
+}
+static int hnsFileLookup(const char *path){
+    if(path){
+        const char *s=path+(*path=='/');
+        if(localPrefix(s,"race/course/")||localPrefix(s,"scene/ui/")||localPrefix(s,"sound/")||
+           localPrefix(s,"race/common/")||localPrefix(s,"race/driver/")||localPrefix(s,"scene/model/")){
+            char alias[160];
+            int id=HnsOverride(alias,sizeof alias,s,0);
+            if(id>=0)return id;
+        }
+    }
+    return HnsDiscLookup(path);
+}
+#endif
 static void *sharedKart(char *dst,char *src,u32 size){
     u8 *mgr=(u8*)dst-0x4e8;
     u32 offset=*(u32*)(mgr+0x4dc)-(u32)mgr-8;
@@ -733,6 +780,20 @@ static void *sharedKart(char *dst,char *src,u32 size){
     path[end]=0;
     return _directWriteArray(dst,path+1,end);
 fallback:
+#ifdef HNS_WII_TRANSFER
+    // Keep the stock Race/Kart archive available to the sync worker.
+    // Use the private alias only when My Stuff is enabled.
+    if(size==64 && src && localPrefix(src,"race/kart/")){
+        char file[48];
+        int n=snprintf(file,sizeof file,"%s.szs",src);
+        if(n>14 && n<48 && HnsOverride(path,sizeof path,file,0)>=0){
+            int end=0;
+            while(path[end])end++;
+            path[end-4]=0;
+            return _directWriteArray(dst,path+1,end-4);
+        }
+    }
+#endif
     return _directWriteArray(dst,src,size);
 }
 #ifdef HNS_WII_TRANSFER
@@ -751,6 +812,30 @@ static u32 hnsMaterialCount(const u32 *handle){
     u32 *dict=(u32*)(mdl+off),bytes=dict[0],count=dict[1];
     if(bytes<24||bytes>size-off||count>(bytes-24)/16)return 0;
     return count;
+}
+// RMCP Kart::StarAnmMgr::SetModelColorsImpl. Mirror WiiCompiled's
+// canRecolor using the real console RAM limits, without allocating a copy.
+int HnsCanRecolor(const u32 *model){
+    if(!modelRange((u32)model,0x1c))return 0;
+    u32 count=hnsMaterialCount(model+3);
+    if(!count || count>1024)return 0;
+    const u32 *mdl=(const u32*)model[3];
+    u32 group=mdl[12],remaining=mdl[1]-group;
+    const u32 *dict=(const u32*)(model[3]+group);
+    for(u32 i=0;i<count;i++){
+        u32 off=dict[9+4*i];
+        if((off&3)||off<dict[0]||off>remaining-4)return 0;
+        u32 length=dict[off/4];
+        if(length<0x40||length>remaining-off)return 0;
+    }
+    const u32 *handle=(const u32*)model[4];
+    if(!modelRange((u32)handle,8))return 0;
+    if(handle[1]==4 && handle[0])return modelRange(handle[0],8);
+    for(u32 i=0;i<2;i++){
+        const u32 *scene=(const u32*)model[5+i];
+        if(!modelRange((u32)scene,8)||scene[1]!=1||!modelRange(scene[0],8))return 0;
+    }
+    return 1;
 }
 // Some custom models lack the expected second scene handle. The
 // adjacent material count is not a pointer. Never enter TEV setup for it.
@@ -817,6 +902,10 @@ static void *rrAllocate(u8 *heap,u32 size,int alignment){
 void ApplyCups(void) {
     #define CALL(addr,func) _directWriteBranch((void*)addr,func,true)
 #ifdef HNS_WII_TRANSFER
+    extern void HnsRecolorEntry(void);
+    _directWriteBranch((void*)0x8056be20,HnsRecolorEntry,false);
+    if(*(volatile u32*)0x8015df4c==0x9421ffd0)
+        _directWriteBranch((void*)0x8015df4c,hnsFileLookup,false);
     _directWriteBranch((void*)0x8004ea50,hnsMaterialCount,false);
     extern void HnsSwapEntry(void);
     _directWriteBranch((void*)0x8056aa3c,HnsSwapEntry,false);

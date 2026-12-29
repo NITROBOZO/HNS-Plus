@@ -28,7 +28,13 @@ u8 HnsActiveExtra[3];
 // Byte zero is reserved for the game mode, selected on Start.
 u8 HnsRules[12] __attribute__((aligned(4)))={0};
 u8 HnsRememberCups=0,HnsQuietFinish=0;
-u8 HnsSkinSharing;
+u8 HnsSkinSharing=1;
+#ifdef HNS_WII_TRANSFER
+u8 HnsMyStuff=1;
+#define LOCAL_SETTINGS ,TOGGLE(HnsMyStuff,22565,0)
+#else
+#define LOCAL_SETTINGS
+#endif
 static u8 sharingConfigured;
 static void syncSettingChanged(void);
 static u8 reservedFlash,fastMenus,prediction,engineVolume,voiceVolume;
@@ -115,8 +121,8 @@ static const Option personal[][12]={
             TOGGLE(disableBloom,22461,1),{&fov,22484,22485,3,0},{&HnsMiiColor,22488,22489,2,0},{&HnsShortTags,22521,22522,2,0}},
     [MENU]={TOGGLE(fastMenus,22462,0),{&HnsAlphabetical,22491,22492,2,0},TOGGLE(HnsRememberCups,22463,0),TOGGLE(bootOnline,22554,0)},
     [SOUND]={TOGGLE(HnsQuietFinish,22464,1)},
-    [MISC]={{&reset,22418,22476,2,0}},
-    [ONLINE]={TOGGLE(hideRandom,22467,1),TOGGLE(prediction,22468,1),TOGGLE(HnsHideTags,22469,1),TOGGLE(HnsPrivacy,22524,0),{&HnsSkinSharing,22562,22563,2,0}}
+    [MISC]={{&reset,22418,22476,2,0} LOCAL_SETTINGS},
+    [ONLINE]={TOGGLE(hideRandom,22467,1),TOGGLE(prediction,22468,1),TOGGLE(HnsHideTags,22469,1),TOGGLE(HnsPrivacy,22524,0),{&HnsSkinSharing,22562,22563,2,0} LOCAL_SETTINGS}
 };
 static void setRate(void){
     u8 *scene=FN(0x8051bed0,u8*,void)();
@@ -316,6 +322,9 @@ static void closePanel(Settings *s){
 static void savePanel(Settings *s){
     if(s->category==PREVIEW || (s->category==FROOM && s->context==VOTE))return;
     u8 priorSharing=HnsSkinSharing;
+#ifdef HNS_WII_TRANSFER
+    u8 priorLocal=HnsMyStuff;
+#endif
     u32 cat=s->category;
     u32 selected=WORD(s->scroll[0],0x204);
     if(cat==MENU && selected<12)HnsColor=selected;
@@ -337,7 +346,11 @@ static void savePanel(Settings *s){
         applyPersonal();
     }
     if(cat==ONLINE || priorSharing!=HnsSkinSharing)sharingConfigured=1;
-    if(priorSharing!=HnsSkinSharing)syncSettingChanged();
+    if(priorSharing!=HnsSkinSharing
+#ifdef HNS_WII_TRANSFER
+       || priorLocal!=HnsMyStuff
+#endif
+    )syncSettingChanged();
     storePreferences();
 }
 static void backPress(u8 *p,u32 hud){

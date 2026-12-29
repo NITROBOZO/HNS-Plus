@@ -80,7 +80,7 @@ static int readBase(Work*w,const char *name,u8 *out,int limit){
     char path[96] AL;
     if(!validName(name))return 0;
     if(F(0x8015df4c,int,const char*)("/hns/disc-base.bin")<0){
-        snprintf(path,sizeof path,"file/hnsWii/base/%s",name);
+        snprintf(path,sizeof path,"file/hns/Wii/base/%s",name);
         return sd(path,out,limit,0);
     }
     snprintf(path,sizeof path,"/Race/Kart/%s",name);
@@ -111,13 +111,26 @@ static int stockPart(const RacePart *part){
 }
 static int myStuff(Work*w,const char *name,int usb){
     char path[96] AL;
-    const char *folder=usb?"hnsPlusTest":"hns";
-    snprintf(path,sizeof path,"file/%s/My Stuff/Race/Kart/%s",folder,name);
-    int n=sd(path,w->wire,MAX+32,0);
-    if(n==-1){
-        snprintf(path,sizeof path,"file/%s/My Stuff/%s",folder,name);
+    extern int HnsOverride(char*,int,const char*,int);
+    extern u8 HnsMyStuff;
+    char slot[64];
+    snprintf(slot,sizeof slot,"Race/Kart/%s",name);
+    int n=-1;
+    if(HnsOverride(path,sizeof path,slot,0)>=0){
+        DVDHandle file;
+        if(!F(0x8015e2bc,int,const char*,DVDHandle*)(path,&file))return -3;
+        n=file.length;
+        if(n>=16 && n<=MAX && !discChunk(&file,w->wire,0,n))n=-3;
+        F(0x8015e568,void,DVDHandle*)(&file);
+    }else if(HnsMyStuff){
+        const char *folder=usb?"hnsPlusTest":"hns";
+        snprintf(path,sizeof path,"file/%s/My Stuff/Race/Kart/%s",folder,name);
         n=sd(path,w->wire,MAX+32,0);
-    }
+        if(n==-1){
+            snprintf(path,sizeof path,"file/%s/My Stuff/%s",folder,name);
+            n=sd(path,w->wire,MAX+32,0);
+        }
+    }else return 0;
     if(n==-1)return -1;
     if(n==-2||n>MAX)return -2;
     if(n<16)return -3;

@@ -10,7 +10,7 @@ static int cacheOpen(u32 *file,const char *name,int writing){
 }
 static int closeCache(u32 *file){return F(0x8019ca80,int,void*)(file);}
 static int sd(const char *path,u8 *data,int size,int write){
-    if(size==96&&same(path,"file/hnsWii/auto.bin",21)){
+    if(size==96&&same(path,"file/hns/Wii/auto.bin",22)){
         u32 file[35];
         int rc=cacheOpen(file,"hnsauto.bin",write);
         if(!write&&rc==-12){memset(data,0,96);return 96;}

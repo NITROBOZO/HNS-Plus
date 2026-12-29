@@ -22,8 +22,8 @@ _,remote=prepare(stock,chat/'AuroraTeto/Teto'/name)
 for fc in peers:
  b.combos[fc]=bytes(remote)
  b.choices[fc]=(time.monotonic()+300,dict(name=name,hash=b.digest(remote)))
-files={'file/hnsWii/base/'+name:raw,'file/hnsWii/send/'+name:local,'file/hnsWii/%016x.key'%int(me):secret+bytes(32)}
-for i in range(12):files[f'file/hnsWii/{i}.szs']=b''
+files={'file/hns/Wii/base/'+name:raw,'file/hns/Wii/send/'+name:local,'file/hns/Wii/%016x.key'%int(me):secret+bytes(32)}
+for i in range(12):files[f'file/hns/Wii/{i}.szs']=b''
 u=Uc(UC_ARCH_PPC,UC_MODE_PPC32|UC_MODE_BIG_ENDIAN)
 u.mem_map(0x80000000,0x1a00000)
 direct='standalone' in sys.argv
@@ -86,7 +86,7 @@ def hook(u,a,n,d):
   files[fd]=files[fd][:pos]+read(y,z);pos+=z;r=z
  elif a==0x8019b7a4:
   part=files[fd][pos:pos+z];u.mem_write(y,part);pos+=len(part);r=len(part)
- elif a==0x8015df4c:r=1 if string(x)==marker or (case>=2 and string(x) in ('/hns/disc-base.bin','/hns/enroll.bin')) else -1
+ elif a==0x8015df4c:r=1 if string(x) in files or string(x)==marker or (case>=2 and string(x) in ('/hns/disc-base.bin','/hns/enroll.bin')) else -1
  elif a==0x8015e2bc:
   dvd=stock if string(x)=='/Race/Kart/'+name else files.get(string(x).replace('/hns/local/','file/hns/My Stuff/'))
   if dvd:word(y+0x34,len(dvd));r=1
@@ -140,9 +140,9 @@ for case,corrupt in enumerate((True,False,False,False,False,False)):
    b.drive_keys(ident)
    key=hmac.digest((b.ROOT/'drive-master').read_bytes(),b'hns-wii-enrollment-v1','sha256')
    u.mem_write(sym['serverPublic'],sodium.crypto_scalarmult_base(key))
-   files['file/hnsWii/auto.bin']=bytes(96)
-   del files['file/hnsWii/%016x.key'%int(me)]
-   del files['file/hnsWii/base/'+name]
+   files['file/hns/Wii/auto.bin']=bytes(96)
+   del files['file/hns/Wii/%016x.key'%int(me)]
+   del files['file/hns/Wii/base/'+name]
    u.mem_write(sym['cached'],bytes(72*12))
   me=f'{529280977436+slot:012d}'
   pid=int(me)&0xffffffff
@@ -152,6 +152,7 @@ for case,corrupt in enumerate((True,False,False,False,False,False)):
   dwc=save+0x38+slot*0x93f0+0x8fb8
   u.mem_write(dwc+0x10,uid.to_bytes(8,'big'))
   word(dwc+0x1c,pid)
+ u.mem_write(sym["HnsMyStuff"],bytes([int(case not in (3,5))]))
  marker=None
  expected_pack=local
  local_file=chat/'AuroraTeto/Aurora'/name
@@ -163,8 +164,9 @@ for case,corrupt in enumerate((True,False,False,False,False,False)):
    if '/My Stuff/' in key:del files[key]
   local_file=chat/'UAraw'/name
   expected_pack=prepare(stock,local_file)[1] if case<4 else b''
-  if case==2:files[prefix+name]=local_file.read_bytes()
-  if case==3:files[prefix+'Race/Kart/'+name]=local_file.read_bytes()
+  if case in (2,5):files[prefix+name]=local_file.read_bytes()
+  if case==3:files['/hns/patches/'+name]=local_file.read_bytes()
+  else:files.pop('/hns/patches/'+name,None)
   if case==4:files[prefix+name]=b'Yaz0'+(256).to_bytes(4,'big')+bytes(18)
   files[prefix+'la_bike-mr.szs']=local_file.read_bytes()
  requests=[];ticks=0
@@ -176,12 +178,12 @@ for case,corrupt in enumerate((True,False,False,False,False,False)):
  if case==2:
   corrupt=True
   run('worker',serial)
-  assert files['file/hnsWii/auto.bin']==bytes(96) and len(requests)==1
+  assert files['file/hns/Wii/auto.bin']==bytes(96) and len(requests)==1
   corrupt=False
   run('WiiReset');run('WiiSelect',23,23)
  run('worker',serial)
  if case>=2:
-  device=files['hnsauto.bin' if direct else 'file/hnsWii/auto.bin']
+  device=files['hnsauto.bin' if direct else 'file/hns/Wii/auto.bin']
   assert device[:64]==b.drive_keys(device[72:80])
  assert run('WiiPending')==int(corrupt),(case,len(requests),[int.from_bytes(read(sym[k],4),'big') for k in ['generation','waiting','scan','confirmed','selection','progress']],serial,fd,pos)
  assert corrupt or run('WiiProgress')==(0x0d0d if case==(2 if direct else 1) else 0x0b0b)
@@ -192,7 +194,7 @@ for case,corrupt in enumerate((True,False,False,False,False,False)):
  else:assert not (me in b.combos)
  if corrupt:continue
  for i in range(12 if expected_pack else 11):
-  data=files[f'hns{i}.tmp' if direct else f'file/hnsWii/{i}.szs']
+  data=files[f'hns{i}.tmp' if direct else f'file/hns/Wii/{i}.szs']
   actual=tree(data)
   expected=tree((local_file if i==11 else chat/'AuroraTeto/Teto'/name).read_bytes())
   for k in ('driver_model.brres','kart_model.brres'):

@@ -43,7 +43,7 @@ def scan(folder,label):
 
 SETTINGS_TEXT = {
     22555:'Race Count',22556:'Allow Brake Drift',22557:'Allow Mii Heads',
-    22558:'Auto',22559:'1',22560:'2',22561:'4',
+    22558:'Auto',22559:'1',22560:'2',22561:'4',22562:'Skin sharing',22563:'Off',22564:'Share & receive',22565:'My Stuff',
     22201:'Randomize\nCombo',22202:'Change\nCombo',22554:'Boot to BOZO WFC',
     22400:'Settings', 22401:'Race', 22402:'Menu', 22403:'Sound',
     22440:'Disabled',22441:'Enabled',22442:'5 min',22443:'10 min',22444:'1 hour',

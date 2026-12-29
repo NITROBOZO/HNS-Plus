@@ -190,7 +190,7 @@ static int merge(Work*w,u8*raw,int size,const char*name,u8*p,int len){
 #else
 static int saveSlot(Work*w,int slot,int size){
     char path[64] AL;
-    snprintf(path,64,"file/hnsWii/%d.szs",slot);
+    snprintf(path,64,"file/hns/Wii/%d.szs",slot);
     int fd=F(0x801938f8,int,const char*,int)(path,1);
     if(fd<0)return 0;
     u8*out=w->block;
@@ -237,12 +237,14 @@ static void *allocSys(u32 n){
 }
 // Reserve once on the persistent PAL RootScene MEM2 heap before menu
 // scenes claim its remaining space. Only one transfer thread runs at a time.
+#include "loose_bridge.h"
 static Work *workspace;
 static void rootEnter(u8 *root){
     void *heap=*(void**)(root+0x34);
     if(heap&&!workspace)
         workspace=F(0x80229814,void*,u32,int,void*)(sizeof(Work),32,heap);
     F(0x801a25d0,void,const char*,...)("HNS-SD workspace %d\n",workspace!=0);
+    startLoose(heap);
     F(0x80543b84,void,u8*)(root);
 #ifdef HNS_DOLPHIN_DIRECT
     if(workspace&&F(0x8015df4c,int,const char*)("/hns/io-test.bin")>=0){
@@ -266,7 +268,7 @@ static void rootEnter(u8 *root){
             }
             mask=0;slotSize[11]=0;memset(&cached[11],0,sizeof e);
         }
-        results[4]=sd("file/hnsWii/auto.bin",w->key,96,0);
+        results[4]=sd("file/hns/Wii/auto.bin",w->key,96,0);
         crypto_wipe(w->key,96);
         if(!cacheOpen(file,"hnsprobe.bin",1)){
             F(0x8019b884,int,void*,void*,u32)(file,results,32);
@@ -331,11 +333,11 @@ static void syncRound(Work*w,u32 combo){
     char path[64] AL;
     u32 hi=owner[0],lo=owner[1];
     if(!lo||hi>255)return;
-    snprintf(path,64,"file/hnsWii/install.key");
+    snprintf(path,64,"file/hns/Wii/install.key");
     int automatic=sd(path,w->key,96,0)==96;
     if(!automatic&&F(0x8015df4c,int,const char*)("/hns/enroll.bin")>=0){
         if(!(login[0]|login[1]))return;
-        snprintf(path,64,"file/hnsWii/auto.bin");
+        snprintf(path,64,"file/hns/Wii/auto.bin");
         if(sd(path,w->key,96,0)!=96)return;
         u8 empty[96];memset(empty,0,96);
         if(same(w->key,empty,96)&&!enroll(w))return;
@@ -344,7 +346,7 @@ static void syncRound(Work*w,u32 combo){
     if(automatic){
         if(!(login[0]|login[1]))return;
     }else{
-        snprintf(path,64,"file/hnsWii/%08x%08x.key",hi,lo);
+        snprintf(path,64,"file/hns/Wii/%08x%08x.key",hi,lo);
         if(sd(path,w->key,96,0)!=96)return;
     }
     u8*ad=w->ad;
@@ -365,15 +367,18 @@ static void syncRound(Work*w,u32 combo){
     slotName(me.name,combo);
     int usb=F(0x8015df4c,int,const char*)("/hns/share-usb.bin")>=0;
     int upload;
-    if(usb||F(0x8015df4c,int,const char*)("/hns/share-local.bin")>=0||F(0x8015df4c,int,const char*)("/hns/disc-base.bin")>=0){
+    if(usb||F(0x8015df4c,int,const char*)("/hns/share-local.bin")>=0){
         upload=myStuff(w,me.name,usb);
         if(upload<=0){
             if(w->serial==generation)localResult=-upload;
             F(0x801a25d0,void,const char*,...)("HNS skin %s local result %d\n",me.name,upload);
             upload=0;
         }
+    }else if(F(0x8015df4c,int,const char*)("/hns/disc-base.bin")>=0){
+        // Base may receive skins but must never read disabled My Stuff files.
+        upload=0;
     }else{
-        snprintf(path,64,"file/hnsWii/send/%s",me.name);
+        snprintf(path,64,"file/hns/Wii/send/%s",me.name);
         upload=sd(path,w->raw,MAX+1,0);
         if(upload<0||upload>MAX)upload=0;
         if(upload)copy(w->wire+24,w->raw,upload);

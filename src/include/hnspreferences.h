@@ -13,8 +13,15 @@ static u8 *const keys[]={
     &HnsAlphabetical,&fov,&voiceVolume,&engineVolume,&menuVolume,&raceVolume,
     HnsRules+1,HnsRules+2,HnsRules+3,HnsRules+4,HnsRules+5,HnsRules+6,HnsRules+7,HnsRules+8,
     &HnsInput,&HnsHeads,&HnsSpeed,&HnsColor,&HnsLanguage,&HnsShortTags,&HnsPrivacy,&startupLicense,&bootOnline,HnsRules+9,HnsRules+10,HnsRules+11,&HnsSkinSharing,&sharingConfigured
+#ifdef HNS_WII_TRANSFER
+    ,&HnsMyStuff
+#endif
 };
-static const u8 limits[]={2,2,2,2,2,2,2,2,2,2,2,2,2,3,11,11,11,11,2,2,3,3,2,2,2,2,3,2,4,12,6,2,2,5,2,4,2,2,2,2};
+static const u8 limits[]={2,2,2,2,2,2,2,2,2,2,2,2,2,3,11,11,11,11,2,2,3,3,2,2,2,2,3,2,4,12,6,2,2,5,2,4,2,2,2,2
+#ifdef HNS_WII_TRANSFER
+    ,2
+#endif
+};
 _Static_assert(sizeof(keys)/sizeof(*keys)==sizeof(limits) && sizeof(limits)<=52 && sizeof(HnsRecord)==64,"settings record");
 static u8 loaded,saveFailed;
 static HnsRecord saved __attribute__((aligned(32)));
@@ -38,6 +45,10 @@ static int transferRecord(HnsRecord *record,u32 slot,int write){
 static HnsRecord *alignedRecord(u8 *buffer){
     return (HnsRecord*)(((u32)buffer+31)&~31u);
 }
+// Offset 49 is reserved on both builds. Byte 48 stores the standalone
+// My Stuff choice, including when a managed client uses the same NAND.
+enum { DefaultsV11 = 41 };
+static void storePreferences(void);
 static void loadPreferences(void){
     if(loaded)return;
     u8 buffer[96];
@@ -53,14 +64,15 @@ static void loadPreferences(void){
     loaded=1;
     if(saved.magic){
         for(u32 i=0;i<sizeof(limits);i++)*keys[i]=saved.values[i];
-        applyPersonal();
     }
-    // Honor existing explicit opt-in only until the player saves a personal choice.
-    if(!sharingConfigured){
-        HnsSkinSharing=FN(0x8015df4c,s32,const char*)("/hns/live/default.bin")>=0 ||
-            FN(0x8015df4c,s32,const char*)("/hns/share-local.bin")>=0 ||
-            FN(0x8015df4c,s32,const char*)("/hns/share-usb.bin")>=0;
+    if(saved.values[DefaultsV11]!=1){
+        HnsSkinSharing=sharingConfigured=1;
+#ifdef HNS_WII_TRANSFER
+        HnsMyStuff=1;
+#endif
+        storePreferences();
     }
+    if(saved.magic)applyPersonal();
 }
 static void storePreferences(void){
     u8 buffer[96];
@@ -69,7 +81,11 @@ static void storePreferences(void){
     r->magic=0x484e5301;
     r->generation=saved.generation+1;
     for(u32 i=0;i<sizeof(r->values);i++){
-        r->values[i]=i<sizeof(limits)?*keys[i]:0;
+        r->values[i]=i<sizeof(limits)?*keys[i]:saved.values[i];
+#ifndef HNS_WII_TRANSFER
+        if(i==40 && saved.values[DefaultsV11]!=1)r->values[i]=1;
+#endif
+        if(i==DefaultsV11)r->values[i]=1;
         changed|=r->values[i]!=saved.values[i];
     }
     if(!changed){saveFailed=0;return;}

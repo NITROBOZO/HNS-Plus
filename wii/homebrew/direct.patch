@@ -6519,7 +6519,7 @@
 +		return LauncherStatus::OutOfMemory;
 +
 +	if (WDVD_LowRead(fstbuffer, fstdata[2], (u64)fstdata[1] << 2))
-+		return LauncherStatus::ReadError;
++		{ free(fstbuffer); return LauncherStatus::ReadError; }
 +
 +	RVL_SetFST(fstbuffer, fstdata[2]);
 +	BannerName[0] = 0;
@@ -6885,7 +6885,7 @@
 +
 +#include "init.h"
 +
-+// Capture HBC argv before IOS changes. Unknown forwarders must choose.
++// Capture HBC argv before IOS changes. Unknown forwarders require a unique installation.
 +int hnsDrive;
 +static int bootDrive(const char *path){
 +    if(!path) return 0;
@@ -7565,7 +7565,7 @@
 +#include "hns.inc"
 --- /dev/null
 +++ b/launcher/source/hns.inc
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,175 @@
 +#include <malloc.h>
 +extern int hnsDrive;
 +
@@ -7575,7 +7575,7 @@
 +}
 +
 +static const char *prepareHNS(int fs, const string &root, int mode) {
-+    string path = root + "/hnsWii/choice" + char('0'+mode) + ".txt";
++    string path = root + "/hns/Wii/choice" + char('0'+mode) + ".txt";
 +    Stats st;
 +    if(File_Stat(path.c_str(), &st) || !st.Size || st.Size>32768)
 +        return "Missing or invalid HNS Plus choice file.";
@@ -7621,107 +7621,67 @@
 +        }
 +    }
 +    if(!loader || !game || !hook) return "Missing HNS Plus game code or loader.";
-+    if(share!=(mode==2)) return "My Stuff sharing option mismatch.";
++    if(!share) return "My Stuff option mismatch.";
 +    opt.Default=1;
 +    if(File_SetDefault(fs)<0) return "Cannot select the storage device.";
 +    return NULL;
 +}
 +
 +
-+enum HNSKey { Idle, Back, Play, Left, Right };
-+
-+static HNSKey input(){
-+    CheckShutdown();
-+    VIDEO_WaitVSync();
-+    WPAD_ScanPads();
-+    PAD_ScanPads();
-+    for(int i=0;i<4;i++){
-+        u32 w=WPAD_ButtonsDown(i);
-+        u16 g=PAD_ButtonsDown(i);
-+        if((w&(WPAD_BUTTON_B|WPAD_BUTTON_HOME|WPAD_CLASSIC_BUTTON_B|WPAD_CLASSIC_BUTTON_HOME)) || (g&PAD_BUTTON_B)) return Back;
-+        if((w&(WPAD_BUTTON_LEFT|WPAD_CLASSIC_BUTTON_LEFT)) || (g&PAD_BUTTON_LEFT)) return Left;
-+        if((w&(WPAD_BUTTON_RIGHT|WPAD_CLASSIC_BUTTON_RIGHT)) || (g&PAD_BUTTON_RIGHT)) return Right;
-+        if((w&(WPAD_BUTTON_A|WPAD_CLASSIC_BUTTON_A)) || (g&PAD_BUTTON_A)) return Play;
-+    }
-+    return Idle;
-+}
-+
 +#include "wdvd.h"
 +
-+static bool released=false;
-+
 +static int fail(const char *msg){
-+    // Only the error path needs controllers after switching IOS.
-+    if(released){
-+        PAD_Init();
-+        WPAD_Init();
-+        released=false;
-+    }
-+    printf("\n    %s\n    Press B to exit.\n",msg);
-+    while(input()!=Back){}
-+    WPAD_Shutdown();
++    printf("\n    %s\n    Returning to Homebrew Channel...\n",msg);
++    sleep(5);
 +    return 1;
 +}
 +
++// Wait for two consecutive ready reports after the IOS handoff.
++// Do not count a drive that is still starting as a failed disc read.
++static LauncherStatus::Enum readyDisc(){
++    int stable=0;
++    bool answered=false;
++    for(int poll=0;poll<60;poll++){
++        CheckShutdown();
++        bool inserted=false;
++        if(WDVD_VerifyCover(&inserted)==0){
++            answered=true;
++            if(inserted && ++stable==2)return LauncherStatus::OK;
++            if(!inserted)stable=0;
++        }else stable=0;
++        usleep(100000);
++    }
++    return answered?LauncherStatus::NoDisc:LauncherStatus::IosError;
++}
++
++static LauncherStatus::Enum readDisc(){
++    LauncherStatus::Enum status=LauncherStatus::IosError;
++    for(int attempt=0;attempt<3;attempt++){
++        CheckShutdown();
++        if(attempt){
++            printf("    Retrying disc (%d/3)...\n",attempt+1);
++            sleep(1);
++        }
++        // Launcher_ReadDisc already resets the drive on subsequent attempts.
++        if(status==LauncherStatus::IosError){
++            if(attempt) WDVD_Close();
++            status=Launcher_Init();
++            if(status!=LauncherStatus::OK)continue;
++            disk_subsequent_reset=false;
++        }
++        status=readyDisc();
++        if(status==LauncherStatus::NoDisc)return status;
++        if(status!=LauncherStatus::OK)continue;
++        status=Launcher_ReadDisc();
++        if(status==LauncherStatus::OK || status==LauncherStatus::OutOfMemory)break;
++    }
++    return status;
++}
++
 +int HNS_Run(){
-+    const char *names[]={"Off","Local only","Share selected skin"};
-+    int mode=0;
-+    if(!hnsDrive){
-+        printf("\033[2J\033[3;5HHNS PLUS v5   Launch drive unknown\n");
-+        printf("    [Left] SD    [Right] USB    [B] Exit\n");
-+        while(!hnsDrive){
-+            HNSKey k=input();
-+            if(k==Back){WPAD_Shutdown();return 0;}
-+            if(k==Left)hnsDrive=1;
-+            if(k==Right)hnsDrive=2;
-+        }
-+    }
-+    const char *device=hnsDrive==2?"USB":"SD";
-+    // Discard input queued while opening the app.
-+    WPAD_ScanPads();
-+    PAD_ScanPads();
-+    bool armed=false;
-+    bool redraw=true;
-+    for(;;){
-+        if(redraw){
-+            printf("\033[2J\033[3;5H\033[36mHNS PLUS v5\033[37m    PAL  /  %s\n",device);
-+            printf("    Unofficial fork of CLF78's HideNSeek\n\n");
-+            printf("    > My Stuff    \033[36m< %-19s >\033[37m\n\n",names[mode]);
-+            printf("    %s\n\n",mode==2?"Share selected race models with room players.":"No skin uploads.");
-+            printf("    [Left / Right] Change    [A] Play    [B] Exit\n");
-+            redraw=false;
-+        }
-+        HNSKey k=input();
-+        if(!armed){
-+            u32 held=0;
-+            for(int i=0;i<4;i++){
-+                held |= WPAD_ButtonsHeld(i) & (WPAD_BUTTON_A|WPAD_CLASSIC_BUTTON_A);
-+                held |= PAD_ButtonsHeld(i) & PAD_BUTTON_A;
-+            }
-+            armed=!held && k!=Play;
-+            if(k==Play) continue;
-+        }
-+        if(k==Back){WPAD_Shutdown();return 0;}
-+        if(k==Left || k==Right){mode=(mode+(k==Left?2:1))%3;redraw=true;}
-+        if(k!=Play) continue;
-+        printf("\n    Checking disc...\n");
-+        // On HBC IOS, check only the cover. The game IOS reads the ID later.
-+        // Some IOS versions do not expose DI here. Fall back to the real check.
-+        bool cancel=false;
-+        if(WDVD_Init()>=0){
-+            bool inserted=false, prompted=false;
-+            while(WDVD_VerifyCover(&inserted)==0 && !inserted){
-+                if(!prompted) printf("    Insert PAL Mario Kart Wii.  [B] Back\n");
-+                prompted=true;
-+                for(int frame=0;frame<6;frame++) if(input()==Back){cancel=true;break;}
-+                if(cancel) break;
-+            }
-+            WDVD_Close();
-+        }
-+        if(cancel){redraw=true;armed=false;continue;}
-+        break;
-+    }
-+    printf("    Starting disc loader...\n");
++    printf("\033[2J\033[3;5HStarting HNS Plus...\n");
++    // Give Bluetooth time to settle on an immediate launch.
++    for(int i=0;i<15;i++){CheckShutdown();VIDEO_WaitVSync();WPAD_ScanPads();}
 +    // Request a per-channel disconnect while the Bluetooth stack can
 +    // still process completion events. WPAD_Disconnect has a bounded wait.
 +    for(int i=0;i<4;i++){
@@ -7732,9 +7692,7 @@
 +        }
 +    }
 +    WPAD_Shutdown();
-+    released=true;
 +    if(Haxx_Init()<0) return fail("Disc loader unavailable.");
-+    printf("\033[2J\033[3;5HHNS PLUS   v5   Checking %s...\n",device);
 +    Haxx_Mount(&Mounted);
 +    Launcher_ScrubPlaytimeEntry();
 +    int fs=-1;
@@ -7742,32 +7700,39 @@
 +    for(size_t i=0;i<Mounted.size();++i){
 +        char mount[256] __attribute__((aligned(32)))={};
 +        if(File_GetMountPoint(Mounted[i],mount,sizeof mount)<0) continue;
-+        if(strcmp(mount,hnsDrive==2?"/mnt/usb":"/mnt/sd")) continue;
-+        root=mount;fs=Mounted[i];break;
++        int drive=!strcmp(mount,"/mnt/usb")?2:!strcmp(mount,"/mnt/sd")?1:0;
++        if(!drive || (hnsDrive && hnsDrive!=drive))continue;
++        if(!hnsDrive && !present(string(mount)+"/hns/Wii/choice0.txt"))continue;
++        if(fs>=0)return fail("Two installs found. Start HNS Plus from Homebrew Channel.");
++        root=mount;fs=Mounted[i];
++        if(hnsDrive)break;
 +    }
++    if(fs<0 && !hnsDrive)return fail("HNS Plus files not found on SD or USB.");
 +    if(fs<0 || File_SetDefault(fs)<0)
 +        return fail(hnsDrive==2?"Cannot mount launch USB.":"Cannot mount launch SD.");
-+    if(!present(root+"/hnsWii/choice0.txt"))
-+        return fail(hnsDrive==2?"Missing hnsWii on launch USB.":"Missing hnsWii on launch SD.");
-+    if(RVL_Initialize()<0 || Launcher_Init()!=LauncherStatus::OK)
-+        return fail("Disc interface unavailable.");
++    if(!present(root+"/hns/Wii/choice0.txt"))
++        return fail(hnsDrive==2?"Missing hns/Wii on launch USB.":"Missing hns/Wii on launch SD.");
++    if(RVL_Initialize()<0)return fail("Cannot initialize the patch loader.");
 +    RVL_SetFST(NULL,0);
-+
-+    if(!Launcher_DiscInserted()) return fail("Disc missing. Insert disc and relaunch.");
-+    if(Launcher_ReadDisc()!=LauncherStatus::OK) return fail("Could not read the disc.");
-+    if(memcmp(MEM_BASE,"RMCP01",6)) return fail("Requires PAL Mario Kart Wii.");
-+
-+    const char *error=prepareHNS(fs,root,mode);
-+    if(error) return fail(error);
-+    if(Launcher_RVL()!=LauncherStatus::OK) return fail("Cannot read disc files.");
-+    printf("\n    Starting HNS Plus...\n");
-+    RVL_Patch(&Disc);
-+    if(Launcher_RunApploader()!=LauncherStatus::OK ||
-+       Launcher_CommitRVL(false)!=LauncherStatus::OK){
-+        printf("    Disc load failed. Returning to Homebrew Channel.\n");
-+        sleep(3);
-+        return 1;
++    LauncherStatus::Enum status=readDisc();
++    if(status==LauncherStatus::NoDisc)return fail("Insert the PAL Mario Kart Wii disc and reopen HNS Plus.");
++    if(status==LauncherStatus::IosError)return fail("Disc drive did not initialize after 3 attempts.");
++    if(status!=LauncherStatus::OK)return fail("Disc read failed. Check the original disc.");
++    if(memcmp(MEM_BASE,"RMCP01",6))return fail("Requires PAL Mario Kart Wii.");
++    const char *error=prepareHNS(fs,root,0);
++    if(error)return fail(error);
++    for(int i=0;i<3;i++){
++        status=Launcher_RVL();
++        if(status!=LauncherStatus::ReadError)break;
++        if(i<2)sleep(1);
 +    }
++    if(status==LauncherStatus::OutOfMemory)return fail("Not enough memory for disc files.");
++    if(status!=LauncherStatus::OK)return fail("Cannot read disc file table after 3 attempts.");
++    RVL_Patch(&Disc);
++    if(Launcher_RunApploader()!=LauncherStatus::OK)
++        return fail("Game apploader failed.");
++    if(Launcher_CommitRVL(false)!=LauncherStatus::OK)
++        return fail("Cannot apply HNS Plus disc patches.");
 +    Launcher_AddPlaytimeEntry();
 +    Launcher_SetVideoMode();
 +    RVL_PatchMemory(&Disc);
